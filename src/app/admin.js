@@ -1,7 +1,6 @@
 import { initDropdowns } from './core/dropdown.js';
 import './app.css';
 import { autoEnhanceFileInputs } from './ui/upload-field.js';
-import { $, esc, supabase, getProfile } from '../supabase.js';
 import { showDelayedLoading, monthStart } from './core/common.js';
 import { pagos } from './admin/pages/pagos.js';
 import { clientes, socios } from './admin/pages/personas.js';
@@ -12,7 +11,11 @@ import { retos } from './admin/pages/retos.js';
 import { TABS } from './admin/sections.js';
 import { isOwner, can } from './admin/shared.js';
 import { view, setMe, me } from './admin/state.js';
-import { initialsOf } from './features/profile/avatar.js';
+import { initialsOf } from './ui/avatar.js';
+import { $, esc } from './core/dom.js';
+import { getProfile, getSession } from './core/session/data.js';
+import { signedMediaUrl } from './core/media/data.js';
+import { themePolicy } from './core/settings/data.js';
 
 /* ------------------------------- Shell ------------------------------- */
 const PAGES = { pagos, clientes, socios, modulos, ejercicios, eventos, retos };
@@ -31,15 +34,14 @@ function route() {
   const stopLoading=showDelayedLoading($('#body'));
   PAGES[t]().then(stopLoading).catch((e) => { stopLoading();$('#body').innerHTML = `<p class="msg">Error: ${esc(e.message)}</p>`; });
 }
-
 initDropdowns();
 
 async function init() {
   const stopLoading=showDelayedLoading(view);
   try {
-    const { data: { session } } = await supabase.auth.getSession();
+    const { data: { session } } = await getSession();
     if (!session) { stopLoading();location.href = '/app.html'; return; }
-    const { data: appearance } = await supabase.from('site_settings').select('theme_policy').eq('id',true).maybeSingle();
+    const { data: appearance } = await themePolicy();
     const theme = appearance?.theme_policy === 'choice' ? localStorage.getItem(`batmon_theme_${session.user.id}`) || 'light' : appearance?.theme_policy || 'light';
     document.body.dataset.theme = theme;
     setMe(await getProfile(session.user.id));
@@ -53,7 +55,7 @@ async function init() {
       avatarNode.textContent=initials;
       let photo='';
       if(me.avatar_path){
-        const {data:avatar}=await supabase.storage.from('profile-media').createSignedUrl(me.avatar_path,3600);
+        const {data:avatar}=await signedMediaUrl(me.avatar_path, 3600);
         photo=avatar?.signedUrl||'';
       }
       const um=session.user.user_metadata||{};
@@ -71,9 +73,6 @@ async function init() {
     view.innerHTML = `<p class="msg">No se pudo cargar Administración: ${esc(error.message)}</p>`;
   }
 }
-
 void monthStart;
-
 init();
-
 autoEnhanceFileInputs();

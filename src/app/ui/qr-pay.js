@@ -1,16 +1,16 @@
 // QR de pago: datos guardados y marco animado (lo usan la vista del cliente y el panel de administración).
 import './qr-pay.css';
-import { supabase } from '../../../supabase.js';
-import { today } from '../../core/common.js';
+import { today } from '../core/common.js';
+import { paymentQrPublicUrl, paymentQrRow } from '../core/qr/data.js';
 
 export const QR_DEFAULT = '/qr-pago.webp';
 export const QR_ANIMS = [['scan', 'Escáner'], ['focus', 'Enfoque'], ['orbit', 'Borde en giro'], ['mosaic', 'Mosaico']];
 
 export async function loadPaymentQr() {
-  const { data, error } = await supabase.from('payment_qr').select('image_path, expires_on, animation, animation_on').eq('id', 1).maybeSingle();
+  const { data, error } = await paymentQrRow();
   return { row: data || null, error };
 }
-export const qrUrl = (path) => (path ? supabase.storage.from('payment-qr').getPublicUrl(path).data.publicUrl : QR_DEFAULT);
+export const qrUrl = (path) => (path ? paymentQrPublicUrl(path) : QR_DEFAULT);
 export const qrExpired = (row) => Boolean(row?.expires_on && row.expires_on < today()); // el día indicado todavía vale
 export const qrDate = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('es-BO', { day: 'numeric', month: 'long', year: 'numeric' });
 

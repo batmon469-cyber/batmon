@@ -1,7 +1,7 @@
 // Elegir un punto en el mapa (lugar de un evento). Devuelve { lat, lon }, null si se cierra, o 'remove' si se quita.
 import { closeButton } from '../core/common.js';
-import { esc } from '../../supabase.js';
 import { openSheet } from './sheet.js';
+import { esc } from '../core/dom.js';
 
 const loadLeaflet = async () => { const [{ default: L }] = await Promise.all([import('leaflet'), import('leaflet/dist/leaflet.css')]); return L; };
 const SUCRE = [-19.0333, -65.2627];

@@ -1,16 +1,17 @@
 // Administración → Eventos.
-import { supabase, $, esc } from '../../../supabase.js';
 import { fold, modal } from '../shared.js';
 import { closeButton, notify, confirmDialog } from '../../core/common.js';
-import { routeSummary, openRoutePicker } from '../../features/running/route-picker.js';
+import { routeSummary, openRoutePicker } from '../../ui/route-picker.js';
 import { openPlacePicker } from '../../ui/place-picker.js';
+import { $, esc } from '../../core/dom.js';
+import { createEvent, createEventNotifications, deleteEvent, listEventRsvps, listEvents, listProfileNames, removeEventImage, sendEventReminder, signedEventImage, updateEvent, uploadEventImage } from '../data.js';
 
 /* ------------------------------- Eventos ------------------------------- */
 export async function eventos() {
   const [{ data: evList = [], error: evErr }, { data: rsvpList = [] }, { data: members = [] }] = await Promise.all([
-    supabase.from('events').select('*').order('event_date', { ascending: true }),
-    supabase.from('event_rsvps').select('*, profiles(id, full_name, carnet_number)'),
-    supabase.from('profiles').select('id, full_name'),
+    listEvents(),
+    listEventRsvps(),
+    listProfileNames(),
   ]);
 
   if (evErr) {
@@ -23,7 +24,7 @@ export async function eventos() {
     if (e.image_path.startsWith('http://') || e.image_path.startsWith('https://')) {
       imgUrls[e.id] = e.image_path;
     } else {
-      const { data } = await supabase.storage.from('event-media').createSignedUrl(e.image_path, 3600);
+      const { data } = await signedEventImage(e.image_path);
       imgUrls[e.id] = data?.signedUrl || null;
     }
   }));
@@ -134,7 +135,6 @@ export async function eventos() {
         <input id="ef-placeurl" type="url" inputmode="url" maxlength="500" value="${esc(existing?.place_url || '')}" placeholder="https://maps.app.goo.gl/…">
         <div class="ef-place"><button type="button" class="btn sm ghost" id="ef-pickplace">Marcar en el mapa</button><span class="muted" id="ef-placestate"></span></div>
 
-
         <label for="ef-category">Categoría (ej. Carrera 10K) (opcional)</label>
         <input id="ef-category" maxlength="40" value="${esc(existing?.category || '')}">
         <label for="ef-terrain">Terreno (opcional)</label>
@@ -219,7 +219,7 @@ export async function eventos() {
         }
         const ext = file.name.split('.').pop();
         const path = `events/${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`;
-        const up = await supabase.storage.from('event-media').upload(path, file, { upsert: true });
+        const up = await uploadEventImage(path, file);
         if (up.error) {
           submitBtn.disabled = false;
           msg.textContent = 'Error subiendo foto: ' + up.error.message;
@@ -242,10 +242,10 @@ export async function eventos() {
 
       let eventId = existing?.id;
       if (isEdit) {
-        const { error } = await supabase.from('events').update(row).eq('id', existing.id);
+        const { error } = await updateEvent(existing.id, row);
         if (error) { submitBtn.disabled = false; msg.textContent = error.message; return; }
       } else {
-        const { data: newRow, error } = await supabase.from('events').insert(row).select().single();
+        const { data: newRow, error } = await createEvent(row);
         if (error) { submitBtn.disabled = false; msg.textContent = error.message; return; }
         eventId = newRow.id;
       }
@@ -259,7 +259,7 @@ export async function eventos() {
           message: `Nuevo evento: ${title}`,
           is_read: false,
         }));
-        const { error: notifError } = await supabase.from('event_notifications').insert(notifs); if (notifError) notify('Evento guardado, pero no se pudieron crear las notificaciones: ' + notifError.message);
+        const { error: notifError } = await createEventNotifications(notifs); if (notifError) notify('Evento guardado, pero no se pudieron crear las notificaciones: ' + notifError.message);
       }
 
       notify(isEdit ? 'Evento actualizado correctamente.' : 'Evento publicado con éxito.', 'success');
@@ -340,11 +340,7 @@ export async function eventos() {
       const target = $('#remind-target', m).value;
       const customMsg = $('#remind-msg', m).value.trim();
 
-      const { data: count, error } = await supabase.rpc('send_event_reminder', {
-        p_event_id: eventId,
-        p_target: target,
-        p_message: customMsg || `Recordatorio: ${e.title}`,
-      });
+      const { data: count, error } = await sendEventReminder(e.title, eventId, target, customMsg);
 
       if (error) {
         btn.disabled = false;
@@ -373,9 +369,9 @@ export async function eventos() {
         b.disabled = true;
         const e = evList.find((x) => x.id === id);
         if (e?.image_path) {
-          await supabase.storage.from('event-media').remove([e.image_path]);
+          await removeEventImage(e.image_path);
         }
-        const { error } = await supabase.from('events').delete().eq('id', id);
+        const { error } = await deleteEvent(id);
         if (error) notify(error.message);
         else {
           notify('Evento eliminado con éxito.', 'success');

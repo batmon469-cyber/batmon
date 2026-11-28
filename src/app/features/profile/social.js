@@ -1,45 +1,19 @@
-// Social: perfil de otro socio, mejores amigos (en Editar perfil) y avisos de rango/retos para tus mejores amigos.
-import { supabase, esc } from '../../../supabase.js';
+// Social: mejores amigos (en Editar perfil).
 import { notify } from '../../core/common.js';
-import { avatarSrc, avatarImg, initialsOf } from './avatar.js';
-import { computeLogros, logrosPoints } from '../club/share.js';
-import { rankFor } from './ranks.js';
-import { openPublicProfile } from './profile-ui.js';
-
-const safeGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
-const safeSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* sin almacenamiento */ } };
-
-/** Reporta tu rango y los retos completados: la base de datos avisa a quienes te tienen en "mejores amigos". */
-export async function reportProgress(ctx, activities = [], workouts = []) {
-  try {
-    const [shared, ch] = await Promise.all([
-      supabase.from('shared_activities').select('id', { count: 'exact', head: true }).eq('user_id', ctx.user.id),
-      supabase.rpc('my_challenge_logros'),
-    ]);
-    const items = ch.data || [];
-    const total = logrosPoints(computeLogros({ activities, workouts, shared: shared.count || 0 }), items.reduce((n, r) => n + (r.reward || 0), 0));
-    const rank = rankFor(total).name, rankKey = `batmon_rank_reported_${ctx.user.id}`;
-    if (safeGet(rankKey) !== rank) { const { error } = await supabase.rpc('report_rank', { p_rank: rank }); if (!error) safeSet(rankKey, rank); }
-    const seenKey = `batmon_challenges_reported_${ctx.user.id}`;
-    let seen; try { seen = new Set(JSON.parse(safeGet(seenKey) || '[]')); } catch { seen = new Set(); }
-    for (const r of items) if (!seen.has(r.challenge_id)) { const { error } = await supabase.rpc('report_challenge_done', { p_challenge: r.challenge_id }); if (!error) seen.add(r.challenge_id); }
-    safeSet(seenKey, JSON.stringify([...seen]));
-  } catch { /* las notificaciones sociales no deben romper la app */ }
-}
-
-/** Perfil de otro socio: ahora es una página (#perfil/<id>) con aspecto de Instagram. */
-export function openProfileCard(ctx, personId) {
-  openPublicProfile(personId);
-}
+import { avatarImg, initialsOf } from '../../ui/avatar.js';
+import { avatarSrc } from '../../core/avatar.js';
+import { esc } from '../../core/dom.js';
+import { acceptedFriends, addCloseFriend, closeFriends, removeCloseFriend } from '../../core/social/data.js';
+import { profileDirectory } from '../../core/profile/data.js';
 
 /** Lista para elegir mejores amigos entre las personas que ya sigues (se usa en Editar perfil). */
 export async function mountBestFriends(box, ctx) {
   if (!box) return;
   const me = ctx.user.id;
   const [{ data: edges = [] }, { data: dir = [] }, { data: closeRows = [], error }] = await Promise.all([
-    supabase.from('friendships').select('requester,addressee,status').eq('status', 'accepted').or(`requester.eq.${me},addressee.eq.${me}`),
-    supabase.rpc('profile_directory'),
-    supabase.from('close_friends').select('friend'),
+    acceptedFriends(me),
+    profileDirectory(),
+    closeFriends(),
   ]);
   if (error) { box.innerHTML = '<p class="muted">Aplica la migración 0024 para usar mejores amigos.</p>'; return; }
   const ids = edges.map((e) => (e.requester === me ? e.addressee : e.requester)), closeSet = new Set(closeRows.map((r) => r.friend));
@@ -50,7 +24,7 @@ export async function mountBestFriends(box, ctx) {
   box.querySelectorAll('[data-bf]').forEach((input) => {
     input.onchange = async () => {
       const id = input.dataset.bf, on = input.checked; input.disabled = true;
-      const { error: e } = on ? await supabase.from('close_friends').insert({ friend: id }) : await supabase.from('close_friends').delete().eq('owner', me).eq('friend', id);
+      const { error: e } = on ? await addCloseFriend(id) : await removeCloseFriend(me, id);
       input.disabled = false;
       if (e) { input.checked = !on; notify('No se pudo actualizar: ' + e.message); return; }
       notify(on ? 'Añadido a mejores amigos.' : 'Quitado de mejores amigos.', 'success');

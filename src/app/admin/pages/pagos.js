@@ -1,9 +1,10 @@
 // Administración → Pagos.
 import { closeButton, notify, confirmDialog } from '../../core/common.js';
 import { fold, modal } from '../shared.js';
-import { esc, $, supabase } from '../../../supabase.js';
 import { me } from '../state.js';
 import { mountQrAdmin } from '../qr-admin.js';
+import { esc, $ } from '../../core/dom.js';
+import { deleteMembership, listMemberships, listProfileNames, setMembershipStatus, signedReceipt, updateMembership } from '../data.js';
 
 /* ------------------------------- Pagos ------------------------------- */
 const PAY_STATUS = { approved: 'Aprobado', pending: 'Pendiente', rejected: 'Rechazado' };
@@ -18,7 +19,6 @@ function openProof(url) {
   overlay.onclick = (e) => { if (e.target === overlay || e.target.classList.contains('proof-v2__stage') || e.target.closest('[data-close]')) overlay.remove(); };
   document.body.append(overlay);
 }
-
 /* Tarjeta de pago: sirve para la pestaña Pagos y para la ficha del cliente. */
 export function payCard(x, { who = '', url = '' } = {}) {
   const proof = url ? `<button class="btn sm ghost" data-proof="${x.id}">Ver comprobante</button>` : `<span class="muted">${x.payment_method === 'cash' ? 'Pago en efectivo (sin comprobante)' : 'Sin comprobante'}</span>`;
@@ -27,7 +27,6 @@ export function payCard(x, { who = '', url = '' } = {}) {
     `<div>${proof}</div><div class="quick-actions">${x.status !== 'approved' ? b('approved', 'Aprobar pago', '') : ''}${x.status === 'pending' ? b('rejected', 'Rechazar') : ''}${x.status !== 'pending' ? b('pending', 'Volver a pendiente') : ''}${b('edit', 'Editar')}${b('delete', 'Eliminar')}</div>`,
     `data-pq="${esc((who + ' ' + monthLabel(x.period) + ' ' + PAY_STATUS[x.status] + ' ' + PAY_METHOD[x.payment_method]).toLowerCase())}" data-st="${x.status}" data-mt="${x.payment_method}" data-mo="${x.period.slice(0, 7)}"`, 'pay-card');
 }
-
 /* Edita mes, método y estado de un pago. */
 function editPayment(x, done) {
   const m = modal(`<div class="sheet-h"><b>Editar pago</b>${closeButton()}</div>
@@ -39,12 +38,11 @@ function editPayment(x, done) {
     </form>`);
   $('#pay-form', m).onsubmit = async (e) => {
     e.preventDefault(); const f = e.target.elements, st = f.status.value;
-    const { error } = await supabase.from('memberships').update({ period: f.period.value + '-01', payment_method: f.payment_method.value, status: st, approved_at: st === 'approved' ? (x.approved_at || new Date().toISOString()) : null, approved_by: st === 'approved' ? (x.approved_by || me.id) : null }).eq('id', x.id);
+    const { error } = await updateMembership(f.period.value, f.payment_method.value, x.approved_at, me.id, x.id, st, x);
     if (error) { m.querySelector('.msg').textContent = error.message; return; }
     notify('Pago actualizado.', 'success'); m.remove(); done();
   };
 }
-
 /* Conecta los botones de las tarjetas de pago dentro de `root`. */
 export function bindPayCards(root, mems, urls, done) {
   root.querySelectorAll('[data-proof]').forEach((b) => (b.onclick = () => openProof(urls[b.dataset.proof])));
@@ -55,22 +53,22 @@ export function bindPayCards(root, mems, urls, done) {
     if (a === 'approved' && !(await confirmDialog('¿Aprobar este pago? El cliente podrá registrar entrenamientos.', 'Aprobar pago'))) return;
     if (a === 'rejected' && !(await confirmDialog('¿Rechazar este pago?', 'Rechazar pago'))) return;
     b.disabled = true;
-    const { error } = a === 'delete' ? await supabase.from('memberships').delete().eq('id', id)
-      : await supabase.from('memberships').update({ status: a, approved_at: a === 'approved' ? new Date().toISOString() : null, approved_by: a === 'approved' ? me.id : null }).eq('id', id);
+    const { error } = a === 'delete' ? await deleteMembership(id)
+      : await setMembershipStatus(a, me.id, id);
     if (error) { notify(error.message); b.disabled = false; } else done();
   }));
 }
 
 export async function signedProofs(mems) {
   const urls = {};
-  await Promise.all(mems.filter((m) => m.proof_path).map(async (m) => { const { data } = await supabase.storage.from('receipts').createSignedUrl(m.proof_path, 3600); urls[m.id] = data?.signedUrl; }));
+  await Promise.all(mems.filter((m) => m.proof_path).map(async (m) => { const { data } = await signedReceipt(m.proof_path); urls[m.id] = data?.signedUrl; }));
   return urls;
 }
 
 export async function pagos() {
   const [{ data: mems = [] }, { data: profs = [] }] = await Promise.all([
-    supabase.from('memberships').select('*').order('created_at', { ascending: false }),
-    supabase.from('profiles').select('id, full_name'),
+    listMemberships(),
+    listProfileNames(),
   ]);
   const name = Object.fromEntries(profs.map((p) => [p.id, p.full_name]));
   const urls = await signedProofs(mems);

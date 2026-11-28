@@ -1,8 +1,8 @@
 // Hoja de comentarios (estilo Instagram): lista arriba, escribir abajo con el icono de enviar.
 // La usan el muro y las actividades de Club. Quien llama guarda en su tabla; aquí solo se dibuja.
-import { esc } from '../../supabase.js';
-import { notify, closeButton } from '../core/common.js';
-import { initialsOf } from '../features/profile/avatar.js';
+import { closeButton, notify } from '../core/common.js';
+import { initialsOf } from './avatar.js';
+import { esc } from '../core/dom.js';
 
 const SEND = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 3 10.5 13.5"/><path d="M21 3l-6.5 18-4-7.5L3 9.5z"/></svg>';
 const HEART = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 20.5c-.4 0-.8-.1-1.1-.4C6.600 16.800 3 13.700 3 9.600 3 7 5 5 7.500 5c1.800 0 3.500 1 4.500 2.600C13 6 14.700 5 16.500 5 19 5 21 7 21 9.600c0 4.100-3.600 7.200-7.900 10.500-.3.300-.7.400-1.100.4z"/></svg>';

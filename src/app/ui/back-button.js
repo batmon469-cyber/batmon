@@ -1,5 +1,5 @@
 // Componente único de "Volver" y "Cerrar": su dibujo vive solo aquí; su tamaño, en styles/00-tokens.css.
-import { esc } from '../../supabase.js';
+import { esc } from '../core/dom.js';
 
 const ARROW = '<svg viewBox="0 0 24 24"><path d="M21 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H21z"/></svg>';
 

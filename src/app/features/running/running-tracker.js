@@ -1,4 +1,5 @@
-const EARTH_RADIUS_M = 6371000;
+import { distanceBetween, radians } from '../../core/geo.js';
+
 const MAX_ACCURACY_M = 30;
 const AUTO_PAUSE_MS = 180000;   // sin moverte 3 min con GPS activo -> pausa automática
 const AUTO_RESUME_M = 15;       // al moverte esto, se reanuda sola
@@ -7,13 +8,6 @@ const MIN_STEP_M = 2;
 const MAX_SPEED_MPS = 12;
 let activeWatchId = null;
 let activeClockId = null;
-
-const radians = (deg) => deg * Math.PI / 180;
-export function distanceBetween(a, b) {
-  const dLat = radians(b.lat - a.lat), dLon = radians(b.lon - a.lon);
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(radians(a.lat)) * Math.cos(radians(b.lat)) * Math.sin(dLon / 2) ** 2;
-  return EARTH_RADIUS_M * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
-}
 
 export function createRunningTracker(userId) {
   const key = `batmon_running_live_${userId}`;

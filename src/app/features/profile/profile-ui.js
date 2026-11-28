@@ -1,12 +1,17 @@
 // Perfil: progreso interactivo, galería de fotos/videos (mantén presionado para gestionar), fotos de sesión,
 // privacidad y perfil de otro socio al estilo Instagram. Todo con el diseño Soft UI del club.
-import { supabase, esc } from '../../../supabase.js';
 import { openShredder } from '../../ui/shredder.js';
-import { notify, confirmDialog, fmt, iso, closeButton } from '../../core/common.js';
-import { avatarSrc, avatarImg, initialsOf, openPhotoViewer } from './avatar.js';
-import { computeLogros, logrosMarkup } from '../club/share.js';
-import { rankFor } from './ranks.js';
-import { openOverlay, openSheet } from '../../ui/sheet.js';
+import { iso, fmt, closeButton, notify, confirmDialog } from '../../core/common.js';
+import { openPhotoViewer, avatarImg, initialsOf } from '../../ui/avatar.js';
+import { openSheet, openOverlay } from '../../ui/sheet.js';
+import { rankFor } from '../../core/ranks.js';
+import { MOD, enabledModules, LOOKS } from '../../core/modules.js';
+import { esc } from '../../core/dom.js';
+import { avatarSrc } from '../../core/avatar.js';
+import { logrosMarkup, computeLogros } from '../../core/logros.js';
+import { activityPhotos, createManualPost, createSessionPost, deletePost, friendshipsOf, myMediaPosts, notifyProfileView, profileStats, publicPosts, publicProfile, setProfilePrivacy, updatePost } from './data.js';
+import { acceptFriendRequest, removeFriendship, sendFriendRequest } from '../../core/social/data.js';
+import { removeMedia, signedMediaUrl, uploadMedia } from '../../core/media/data.js';
 
 const svg = (d) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 export const TAB_ICONS = {
@@ -15,14 +20,10 @@ export const TAB_ICONS = {
   progress: svg('<path d="M3.5 3.5v17h17"/><path d="M7.5 15.5l3.8-4.6 3 2.8 5-6.2"/>'),
   logros: svg('<path d="M8 4h8v5.5a4 4 0 0 1-8 0z"/><path d="M8 6H5.2a2.8 2.8 0 0 0 3 4.4M16 6h2.8a2.8 2.8 0 0 1-3 4.4M12 13.5V17M8.5 20h7M10 17h4"/>'),
 };
-export const MOD = { running: 'Running', cycling: 'Ciclismo', swimming: 'Natación', plyo: 'Pliometría', training: 'Gym' };
-export const LOOKS = [['orig', 'Original'], ['bn', 'B/N'], ['calido', 'Cálido'], ['suave', 'Suave'], ['contraste', 'Contraste']];
 const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 const DAYS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
-const enabledModules = (ctx) => Object.keys(MOD).filter((k) => ctx.modules?.[k]);
 const rankByName = (name) => { for (let p = 0; p < 2000; p += 5) { const r = rankFor(p); if (r.name === name) return r; } return null; };
-const signed = async (path, s = 3600) => (path ? (await supabase.storage.from('profile-media').createSignedUrl(path, s)).data?.signedUrl || '' : '');
-
+const signed = async (path, s = 3600) => (path ? (await signedMediaUrl(path, s)).data?.signedUrl || '' : '');
 /* ───────────────────────── Progreso general interactivo ───────────────────────── */
 
 const toEvents = (activities = [], workouts = []) => [
@@ -91,7 +92,6 @@ export function mountProgress(box, { activities = [], workouts = [] }) {
   };
   draw();
 }
-
 /* ───────────────────────── Galería (estilo Instagram) ───────────────────────── */
 
 const lookClass = (p) => `look-${p.look || 'orig'}`;
@@ -149,16 +149,16 @@ export function openMediaSheet(ctx, post, url, onChange = () => {}) {
       const btn = e.currentTarget, msg = m.querySelector('[data-msg]'); btn.disabled = true;
       const fields = { published: st.published, module_key: st.module_key, look: st.look, aspect: st.aspect, visibility: st.visibility, caption: m.querySelector('[data-caption]').value.trim() };
       const { error } = post._new
-        ? await supabase.from('profile_posts').insert({ user_id: ctx.user.id, media_path: post.media_path, media_type: post.media_type || 'image', source: 'session', session_kind: post.session_kind || null, session_ref: post.session_ref || null, ...fields })
-        : await supabase.from('profile_posts').update(fields).eq('id', post.id).eq('user_id', ctx.user.id);
+        ? await createSessionPost(ctx.user.id, post, fields)
+        : await updatePost(post.id, ctx.user.id, fields);
       if (error) { btn.disabled = false; msg.textContent = `No se guardó: ${error.message}${/column|schema/i.test(error.message) ? ' (aplica la migración 0029)' : ''}`; return; }
       notify(st.published ? 'Publicada en tu perfil.' : 'Guardada como oculta.', 'success'); m.remove(); onChange();
     };
     const del = m.querySelector('[data-del]');
     if (del) del.onclick = () => { m.remove(); openShredder({ name: 'foto o video', onCommit: async () => {
-      const { error } = await supabase.from('profile_posts').delete().eq('id', post.id).eq('user_id', ctx.user.id);
+      const { error } = await deletePost(post.id, ctx.user.id);
       if (error) { notify(error.message); return; }
-      if (/\/(posts|session)\//.test(post.media_path)) await supabase.storage.from('profile-media').remove([post.media_path]);
+      if (/\/(posts|session)\//.test(post.media_path)) await removeMedia([post.media_path]);
       onChange();
     } }); };
   };
@@ -169,8 +169,8 @@ export function openMediaSheet(ctx, post, url, onChange = () => {}) {
 export async function mountMediaManager(box, ctx) {
   box.innerHTML = '<p class="muted">Cargando…</p>';
   const [postsRes, actRes] = await Promise.all([
-    supabase.from('profile_posts').select('*').eq('user_id', ctx.user.id).order('created_at', { ascending: false }).limit(120),
-    supabase.from('activities').select('id,discipline,activity_photos,performed_on').order('performed_on', { ascending: false }).limit(80),
+    myMediaPosts(ctx.user.id),
+    activityPhotos(),
   ]);
   const posts = postsRes.data || [], used = new Set(posts.map((p) => p.media_path));
   const candidates = (actRes.data || []).flatMap((a) => (a.activity_photos || []).filter((path) => !used.has(path)).map((path) => ({ _new: true, published: false, media_path: path, media_type: 'image', session_kind: a.discipline, session_ref: a.id, module_key: a.discipline, created_at: a.performed_on })));
@@ -184,10 +184,10 @@ export async function mountMediaManager(box, ctx) {
     if (!['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/quicktime'].includes(file.type)) { notify('Formato no permitido (JPG, PNG, WebP, MP4 o MOV).'); return; }
     if (file.size > 30 * 1024 * 1024) { notify('El archivo supera 30 MB.'); return; }
     const ext = file.name.split('.').pop().toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg', path = `${ctx.user.id}/posts/${crypto.randomUUID()}.${ext}`;
-    const up = await supabase.storage.from('profile-media').upload(path, file, { contentType: file.type, upsert: false });
+    const up = await uploadMedia(path, file);
     if (up.error) { notify(up.error.message); return; }
-    const { error } = await supabase.from('profile_posts').insert({ user_id: ctx.user.id, module_key: enabledModules(ctx)[0] || 'running', media_path: path, media_type: file.type.startsWith('video/') ? 'video' : 'image', caption: '', published: false, source: 'manual' });
-    if (error) { await supabase.storage.from('profile-media').remove([path]); notify(`${error.message}${/column|schema/i.test(error.message) ? ' (aplica la migración 0029)' : ''}`); return; }
+    const { error } = await createManualPost(enabledModules(ctx)[0] || 'running', ctx.user.id, path, file);
+    if (error) { await removeMedia([path]); notify(`${error.message}${/column|schema/i.test(error.message) ? ' (aplica la migración 0029)' : ''}`); return; }
     notify('Subida. Mantenla presionada para publicarla.', 'success'); refresh();
   };
   await Promise.all([
@@ -195,42 +195,6 @@ export async function mountMediaManager(box, ctx) {
     mountMediaGrid(box.querySelector('[data-cand]'), ctx, { posts: candidates, own: true, onChange: refresh, emptyText: 'Las fotos que tomes en tus sesiones aparecerán aquí.' }),
   ]);
 }
-
-/* ───────────────────────── Foto/video al terminar una sesión ───────────────────────── */
-
-export function sessionMediaMarkup(ctx, kind, { reuse = false } = {}) {
-  const mods = enabledModules(ctx), cur = mods.includes(kind) ? kind : mods[0];
-  // reuse: el archivo ya se subió en el campo de fotos del formulario; aquí solo se decide si va al perfil.
-  if (reuse) return `<label class="sess-media__row sess-media__row--solo"><span>Publicar en mi perfil</span><input type="checkbox" class="share-switch" name="sess_pub" aria-label="Publicar en mi perfil"><span><i></i></span></label><input type="hidden" name="sess_cat" value="${cur}">`;
-  return `<fieldset class="sess-media"><legend>Foto o video de la sesión</legend>
-    <label class="sess-media__pick">Tomar o elegir<input type="file" name="sess_media" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime"></label>
-    <label class="sess-media__row"><span>Publicar en mi perfil</span><input type="checkbox" class="share-switch" name="sess_pub" aria-label="Publicar en mi perfil"><span><i></i></span></label>
-    ${mods.includes(kind) ? `<input type="hidden" name="sess_cat" value="${cur}">` : `<label>Categoría<select name="sess_cat">${mods.map((k) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${MOD[k]}</option>`).join('')}</select></label>`}
-    <small class="muted">Si no la publicas, queda guardada y podrás publicarla después desde Editar perfil.</small></fieldset>`;
-}
-
-export function readSessionMedia(root) {
-  const publish = !!root.querySelector('[name=sess_pub]')?.checked;
-  // Si quieres publicar y ya subiste fotos de la actividad, se usa la primera: no hay que subirla otra vez.
-  const file = root.querySelector('[name=sess_media]')?.files?.[0] || (publish ? root.querySelector('[name=photos]')?.files?.[0] : null);
-  if (!file) return null;
-  return { file, publish, category: root.querySelector('[name=sess_cat]')?.value || 'running' };
-}
-
-export async function saveSessionMedia(ctx, sm, { kind, ref }) {
-  if (!sm) return { error: null };
-  const { file } = sm;
-  if (!['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/quicktime'].includes(file.type)) return { error: { message: 'Formato no permitido (JPG, PNG, WebP, MP4 o MOV).' } };
-  if (file.size > 30 * 1024 * 1024) return { error: { message: 'El archivo supera 30 MB.' } };
-  const ext = file.name.split('.').pop().toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
-  const path = `${ctx.user.id}/session/${crypto.randomUUID()}.${ext}`;
-  const up = await supabase.storage.from('profile-media').upload(path, file, { contentType: file.type, upsert: false });
-  if (up.error) return { error: up.error };
-  const { error } = await supabase.from('profile_posts').insert({ user_id: ctx.user.id, module_key: sm.category, media_path: path, media_type: file.type.startsWith('video/') ? 'video' : 'image', caption: '', published: sm.publish, source: 'session', session_kind: kind, session_ref: ref || null });
-  if (error) await supabase.storage.from('profile-media').remove([path]);
-  return { error };
-}
-
 /* ───────────────────────── Privacidad ───────────────────────── */
 
 export const PRIVACY_ITEMS = [['photos', 'Fotos'], ['videos', 'Videos'], ['progress', 'Mi progreso'], ['logros', 'Mis logros']];
@@ -243,22 +207,21 @@ export function mountPrivacy(box, ctx) {
     input.onchange = async () => {
       input.disabled = true;
       const next = { ...privacyOf(ctx.profile), [input.dataset.priv]: input.checked };
-      const { error } = await supabase.rpc('set_profile_privacy', { p: next });
+      const { error } = await setProfilePrivacy(next);
       input.disabled = false;
       if (error) { input.checked = !input.checked; box.querySelector('[data-msg]').textContent = `No se guardó: ${error.message}${/function|schema/i.test(error.message) ? ' (aplica la migración 0029)' : ''}`; return; }
       ctx.profile.profile_privacy = next; notify('Privacidad actualizada.', 'success');
     };
   });
 }
-
 /* ───────────────────────── Perfil de otro socio (tipo Instagram) ───────────────────────── */
 
 export async function renderPublicProfile(v, ctx, personId) {
   v.innerHTML = '<section class="ig"><p class="muted">Cargando perfil…</p></section>';
   const me = ctx.user.id;
   const [{ data: info, error }, { data: edges = [] }] = await Promise.all([
-    supabase.rpc('public_profile', { p_user: personId }),
-    supabase.from('friendships').select('id,requester,addressee,status').or(`requester.eq.${me},addressee.eq.${me}`),
+    publicProfile(personId),
+    friendshipsOf(me),
   ]);
   const back = () => { const from = sessionStorage.getItem('batmon_profile_from'); location.hash = '#' + (from || 'club'); };
   if (error || !info) { v.innerHTML = `<section class="ig"><button class="link" id="ig-back" type="button">← Volver</button><div class="card warn">${error ? `No se pudo cargar el perfil. ${/function|schema/i.test(error.message) ? 'Aplica la migración 0029.' : esc(error.message)}` : 'No se encontró este perfil.'}</div></section>`; v.querySelector('#ig-back').onclick = back; return; }
@@ -279,20 +242,20 @@ export async function renderPublicProfile(v, ctx, personId) {
   v.querySelector('#ig-back').onclick = back;
   v.querySelector('#ig-avatar').onclick = () => (avatar ? openPhotoViewer(avatar, name) : notify('Aún no tiene foto.', 'info'));
   const run = (sel, fn, ok) => { const b = v.querySelector(sel); if (b) b.onclick = async () => { b.disabled = true; const { error: e } = await fn(); if (e) { b.disabled = false; notify('No se pudo completar: ' + e.message); return; } if (ok) notify(ok, 'success'); renderPublicProfile(v, ctx, personId); }; };
-  run('[data-follow]', () => supabase.from('friendships').insert({ requester: me, addressee: personId, status: 'pending' }), 'Ahora sigues a esta persona.');
-  run('[data-accept]', () => supabase.from('friendships').update({ status: 'accepted' }).eq('id', edge.id).eq('addressee', me), 'Ahora son amigos.');
+  run('[data-follow]', () => sendFriendRequest(me, personId), 'Ahora sigues a esta persona.');
+  run('[data-accept]', () => acceptFriendRequest(edge.id, me), 'Ahora son amigos.');
   const un = v.querySelector('[data-unfollow]');
-  if (un) un.onclick = async () => { if (!(await confirmDialog('¿Dejar de seguir a esta persona?', 'Dejar de seguir'))) return; const { error: e } = await supabase.from('friendships').delete().eq('id', edge.id); if (e) { notify(e.message); return; } renderPublicProfile(v, ctx, personId); };
+  if (un) un.onclick = async () => { if (!(await confirmDialog('¿Dejar de seguir a esta persona?', 'Dejar de seguir'))) return; const { error: e } = await removeFriendship(edge.id); if (e) { notify(e.message); return; } renderPublicProfile(v, ctx, personId); };
   const body = v.querySelector('#ig-body');
   const showTab = async () => {
     v.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
     if (!tab) return;
     if (tab === 'photos' || tab === 'videos') {
-      const { data = [] } = await supabase.from('profile_posts').select('*').eq('user_id', personId).eq('media_type', tab === 'videos' ? 'video' : 'image').order('created_at', { ascending: false }).limit(60);
+      const { data = [] } = await publicPosts(personId, tab);
       await mountMediaGrid(body, ctx, { posts: data.filter((p) => p.published !== false), emptyText: tab === 'videos' ? 'Aún no hay videos.' : 'Aún no hay fotos.' });
     } else {
       body.innerHTML = '<p class="muted">Cargando…</p>';
-      const { data: s, error: e } = await supabase.rpc('profile_stats', { p_user: personId });
+      const { data: s, error: e } = await profileStats(personId);
       if (e || !s || !s[tab]) { body.innerHTML = '<div class="profile-empty">No disponible.</div>'; return; }
       if (tab === 'progress') mountProgress(body, { activities: s.activities, workouts: s.workouts });
       else body.innerHTML = logrosMarkup(computeLogros({ activities: s.activities || [], workouts: s.workouts || [], shared: s.shared || 0 }), { points: Number(s.challenge_points) || 0, items: [] }, { whose: name.split(' ')[0] });
@@ -300,7 +263,5 @@ export async function renderPublicProfile(v, ctx, personId) {
   };
   v.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { tab = b.dataset.tab; showTab(); }));
   showTab();
-  supabase.rpc('notify_profile_view', { p_target: personId }).then(() => {}, () => {});
+  notifyProfileView(personId);
 }
-
-export const openPublicProfile = (personId, from = '') => { try { sessionStorage.setItem('batmon_profile_from', from || (location.hash.slice(1).split('/')[0] || 'club')); } catch { /* sin almacenamiento */ } location.hash = `#perfil/${personId}`; };

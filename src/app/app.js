@@ -1,17 +1,15 @@
 import './app.css';
 import { initDropdowns } from './core/dropdown.js';
 import { decorateBackButton } from './ui/back-button.js';
-import { supabase, $, esc } from '../supabase.js';
 import { showDelayedLoading, monthStart, today } from './core/common.js';
-import { renderRunning } from './features/running/running.js';
-import { renderPlyo } from './features/plyo/plyo.js';
+import { renderRunning } from './features/running/ui.js';
+import { renderPlyo } from './features/plyo/ui.js';
 import { renderTraining } from './features/training/training.js';
 import { renderCommunity } from './features/club/community.js';
 import { renderEventPage, renderChallengePage } from './features/club/club-pages.js';
 import { hasMemberIdentity, showProfileSetup, enablePasswordToggles, showLogin } from './features/auth/auth.js';
 import { renderPublicProfile } from './features/profile/profile-ui.js';
 import { autoEnhanceFileInputs } from './ui/upload-field.js';
-import { syncGoogleAvatar } from './features/profile/avatar.js';
 import { view, setCtx, ctx } from './shell/state.js';
 import { applyTheme } from './features/profile/theme.js';
 import { TABS, TRAINING_MODULES } from './config/navigation.js';
@@ -20,17 +18,27 @@ import { renderMembership } from './features/membership/membership.js';
 import { renderHome } from './features/home/home.js';
 import { renderProfile } from './features/profile/own-profile.js';
 import { showNewPassword } from './features/auth/new-password.js';
+import { syncGoogleAvatar } from './core/avatar.js';
+import { $, esc } from './core/dom.js';
+import { registerScreens } from './core/router.js';
+import { renderNotifications } from './features/notifications/notifications.js';
+import { membershipStatus, onAuthChange } from './core/session/data.js';
+import { appModules, themePolicy, userModules } from './core/settings/data.js';
+import { profileById } from './core/profile/data.js';
+
+// Pantallas que una función puede pedir a otra.
+registerScreens({ profile: renderProfile, notifications: renderNotifications, membership: renderMembership });
 
 /* ---------------- Shell con pestañas ---------------- */
 async function boot(user) {
   const stopLoading=showDelayedLoading(view);
   try {
   const [{ data: profile }, { data: membership }, { data: moduleRows }, { data: globalRows }, { data: appearance }] = await Promise.all([
-    supabase.from('profiles').select('*').eq('id', user.id).single(),
-    supabase.from('memberships').select('status').eq('user_id', user.id).eq('period', monthStart()).order('created_at', { ascending: false }).limit(1).maybeSingle(),
-    supabase.from('profile_modules').select('module_key, enabled').eq('user_id', user.id),
-    supabase.from('app_modules').select('module_key,enabled'),
-    supabase.from('site_settings').select('theme_policy').eq('id',true).maybeSingle(),
+    profileById(user.id),
+    membershipStatus(user.id),
+    userModules(user.id),
+    appModules(),
+    themePolicy(),
   ]);
   const globals = Object.fromEntries(['running','cycling','swimming','plyo','training'].map(key => [key, true]));
   (globalRows || []).forEach(row => { globals[row.module_key] = row.enabled; });
@@ -61,7 +69,6 @@ function renderTabs() {
 }
 
 let moduleBack = null;
-
 new MutationObserver(() => { if (moduleBack && view.firstElementChild !== moduleBack) view.prepend(moduleBack); }).observe(view, { childList: true });
 
 function route() {
@@ -115,27 +122,19 @@ function route() {
     stopLoading();
   }).catch((e) => { stopLoading();view.innerHTML = `<p class="msg">Error: ${esc(e.message)}</p>`; });
 }
-
 /* ---------------- Arranque: sesión persistente ---------------- */
 $('#tabs').innerHTML = TABS.map(([h, t, icon]) => `<a href="#${h}" aria-label="${t}" aria-current="false"><span class="tab-icon">${icon}</span><span class="tab-label">${t}</span></a>`).join('');
-
 window.addEventListener('hashchange', route);
-
 enablePasswordToggles(view);
-
 initDropdowns();
 
 let booted = null;
-
-supabase.auth.onAuthStateChange((_ev, session) => {
+onAuthChange((_ev, session) => {
   if (!session) { booted = null; setCtx(null); showLogin(view); return; }
   if (booted !== session.user.id) { booted = session.user.id; boot(session.user); }  // evita recargar en cada refresh de token
 });
-
-supabase.auth.onAuthStateChange((event, session) => {
+onAuthChange((event, session) => {
   if (event === 'PASSWORD_RECOVERY' && session) showNewPassword();
 });
-
 void today;
-
 autoEnhanceFileInputs();

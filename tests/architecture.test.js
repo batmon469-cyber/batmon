@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { join, dirname, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { analyze } from './lib/scope.js';
 
@@ -64,9 +64,28 @@ test('las rutas de import apuntan a archivos que existen', () => {
   assert.deepEqual(broken, []);
 });
 
+/** Rutas a las que apunta cada import de un módulo, ya resueltas desde la raíz. */
+const targets = (f) => [...read(f).matchAll(/(?:from\s*|import\s*\(?\s*)['"](\.{1,2}\/[^'"]+)['"]/g)].map((m) => posix.join(posix.dirname(f), m[1]));
+const featureOf = (f) => f.match(/^src\/app\/features\/([\w-]+)\//)?.[1];
+
+test('solo los data.js hablan con Supabase', () => {
+  const direct = APP_JS.filter((f) => !f.endsWith('/data.js')).flatMap((f) => targets(f).filter((t) => t === 'src/supabase.js').map(() => `${f}: pide los datos a un data.js`));
+  assert.deepEqual(direct, []);
+});
+
+test('una feature no importa archivos de otra: lo compartido pasa por core/ o ui/', () => {
+  const crossed = APP_JS.filter(featureOf).flatMap((f) => targets(f).filter((t) => featureOf(t) && featureOf(t) !== featureOf(f)).map((t) => `${f} → ${t}`));
+  assert.deepEqual(crossed, []);
+});
+
+test('core/, ui/ y el panel no dependen de ninguna feature', () => {
+  const upward = APP_JS.filter((f) => /^src\/app\/(core|ui|admin)\//.test(f)).flatMap((f) => targets(f).filter(featureOf).map((t) => `${f} → ${t}`));
+  assert.deepEqual(upward, []);
+});
+
 // Los archivos no deben seguir creciendo. Los grandes que ya existían tienen su tope actual: solo puede bajar.
 test('ningún archivo nuevo pasa de 400 líneas', () => {
-  const CEILING = { 'src/app/features/plyo/plyo.js': 1100, 'src/app/features/running/running.js': 880, 'src/complex-carousel.js': 500 };
+  const CEILING = { 'src/app/features/plyo/ui.js': 1070, 'src/app/features/running/ui.js': 850, 'src/complex-carousel.js': 500 };
   const long = JS.map((f) => [f, read(f).split('\n').length]).filter(([f, n]) => n > (CEILING[f] || 400)).map(([f, n]) => `${f}: ${n} líneas`);
   assert.deepEqual(long, [], 'divide el archivo por pantalla o responsabilidad');
 });

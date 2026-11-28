@@ -24,7 +24,6 @@ export function localize(e) {
   else { e.how = e.source === 'custom' ? (e.instructions || []) : []; e.alias = e.alias || []; }
   return e;
 }
-
 /* ---------- búsqueda ---------- */
 const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[_\-/.,()]+/g, ' ').replace(/\s+/g, ' ').trim();
 

@@ -3,13 +3,18 @@ import { openShredder } from '../../ui/shredder.js';
 import { TALK_ICON } from '../../ui/talk-icon.js';
 import { openComments } from '../../ui/comments-sheet.js';
 import '../../ui/comments-sheet.css';
-import { supabase, $, esc } from '../../../supabase.js';
-import { confirmDialog, notify, closeButton } from '../../core/common.js';
+import { notify, closeButton, confirmDialog } from '../../core/common.js';
 import { renderEventsFeed, renderChallenges } from './club-pages.js';
-import { avatarSrc, avatarImg, initialsOf, openPhotoViewer } from '../profile/avatar.js';
-import { openProfileCard } from '../profile/social.js';
+import { avatarImg, initialsOf, openPhotoViewer } from '../../ui/avatar.js';
 import { renderSharedFeed } from './share.js';
 import { openSheet } from '../../ui/sheet.js';
+import { openPublicProfile } from '../../core/router.js';
+import { $, esc } from '../../core/dom.js';
+import { avatarSrc } from '../../core/avatar.js';
+import { acceptFriendRequest, acceptedFriends, addCloseFriend, closeFriends, commentLikes as dbCommentLikes, friendEdges, likeComment, removeCloseFriend, removeFriendship, sendFriendRequest, unlikeComment } from '../../core/social/data.js';
+import { profileDirectory } from '../../core/profile/data.js';
+import { removeMedia, signedMediaUrl, uploadMedia } from '../../core/media/data.js';
+import { addPostComment, createPost, deletePost, feedPosts, likePost, postComments, postReactions, unlikePost } from './data.js';
 
 let section = 'activity';
 const MODULES = [['running','Running'],['cycling','Ciclismo'],['plyo','Pliometría'],['training','Entrenamiento'],['swimming','Natación']];
@@ -35,15 +40,13 @@ export async function renderCommunity(view, ctx) {
 }
 
 async function renderActivity(box, ctx) {
-  const { data: edges = [], error: friendError } = await supabase.from('friendships')
-    .select('requester,addressee,status').eq('status','accepted')
-    .or(`requester.eq.${ctx.user.id},addressee.eq.${ctx.user.id}`);
+  const { data: edges = [], error: friendError } = await acceptedFriends(ctx.user.id);
   if (friendError) { box.innerHTML = `<div class="card warn">No se cargó la actividad: ${esc(friendError.message)}</div>`; return; }
   const friendIds = edges.map(row => row.requester === ctx.user.id ? row.addressee : row.requester);
   const ownerIds = [ctx.user.id, ...friendIds];
   const [{ data: allPosts = [], error }, { data: directory = [] }] = await Promise.all([
-    supabase.from('profile_posts').select('*').in('user_id', ownerIds).order('created_at',{ascending:false}).limit(50),
-    supabase.rpc('profile_directory'),
+    feedPosts(ownerIds),
+    profileDirectory(),
   ]);
   if (error) { box.innerHTML = `<div class="card warn">No se pudo cargar el muro: ${esc(error.message)}</div>`; return; }
   const posts = allPosts.filter((post) => post.published !== false);
@@ -53,12 +56,12 @@ async function renderActivity(box, ctx) {
   }
   const postIds = posts.map(post => post.id);
   const [reactionResult, commentResult] = await Promise.all([
-    supabase.from('post_reactions').select('post_id,user_id').in('post_id', postIds),
-    supabase.from('post_comments').select('id,post_id,user_id,body,created_at').in('post_id', postIds).order('created_at',{ascending:true}),
+    postReactions(postIds),
+    postComments(postIds),
   ]);
   const interactionsReady=!reactionResult.error&&!commentResult.error;
   const reactions=reactionResult.data||[],comments=commentResult.data||[];
-  const clRes = comments.length ? await supabase.from('comment_likes').select('comment_id,user_id').eq('kind','post').in('comment_id',comments.map(x=>x.id)) : {data:[]};
+  const clRes = comments.length ? await dbCommentLikes('post', comments.map(x=>x.id)) : {data:[]};
   let commentLikes = clRes.error ? null : clRes.data||[];
   const commentCount = postId => comments.filter(x => x.post_id === postId).length;
   const people = new Map(directory.map(person => [person.id,person.full_name || 'Socio Batmon']));
@@ -67,7 +70,7 @@ async function renderActivity(box, ctx) {
   owner.set(ctx.user.id,{id:ctx.user.id,full_name:ctx.profile?.full_name||'Tú',avatar_path:ctx.profile?.avatar_path,avatar_url:ctx.profile?.avatar_url});
   const avatarOf=new Map(await Promise.all(ownerIds.map(async id=>[id,await avatarSrc(owner.get(id),1800)])));
   const media = await Promise.all(posts.map(async post => {
-    const { data } = await supabase.storage.from('profile-media').createSignedUrl(post.media_path, 1800);
+    const { data } = await signedMediaUrl(post.media_path, 1800);
     return [post.id, data?.signedUrl || ''];
   }));
   const urls = new Map(media);
@@ -93,20 +96,20 @@ async function renderActivity(box, ctx) {
     button.onclick = async () => {
       const was = liked; liked = !was; ctl.set(liked, base + (liked ? 1 : 0)); // anima en el mismo botón, sin recargar el muro
       const { error: actionError } = was
-        ? await supabase.from('post_reactions').delete().eq('post_id', postId).eq('user_id', ctx.user.id)
-        : await supabase.from('post_reactions').insert({ post_id: postId, user_id: ctx.user.id });
+        ? await unlikePost(ctx.user.id, postId)
+        : await likePost(ctx.user.id, postId);
       if (actionError) { liked = was; ctl.set(was, base + (was ? 1 : 0)); notify(`No se pudo actualizar la reacción: ${actionError.message}`); }
     };
   });
   const openPost = postId => openComments({
     getList: () => comments.filter(x => x.post_id === postId).map(x => ({ id: x.id, name: people.get(x.user_id) || 'Socio', body: x.body, at: x.created_at, mine: x.user_id === ctx.user.id, ...(commentLikes ? { likes: commentLikes.filter(l => l.comment_id === x.id).length, liked: commentLikes.some(l => l.comment_id === x.id && l.user_id === ctx.user.id) } : {}) })),
     onLike: async (id, want) => {
-      const { error: likeError } = want ? await supabase.from('comment_likes').insert({ kind: 'post', comment_id: id }) : await supabase.from('comment_likes').delete().eq('kind','post').eq('comment_id',id).eq('user_id',ctx.user.id);
+      const { error: likeError } = want ? await likeComment('post', id) : await unlikeComment('post', ctx.user.id, id);
       if (likeError) { notify(likeError.message); return false; }
       commentLikes = want ? [...commentLikes, { comment_id: id, user_id: ctx.user.id }] : commentLikes.filter(l => !(l.comment_id === id && l.user_id === ctx.user.id)); return true;
     },
     onSend: async body => {
-      const { data, error: commentError } = await supabase.from('post_comments').insert({ post_id: postId, user_id: ctx.user.id, body }).select('id,post_id,user_id,body,created_at').single();
+      const { data, error: commentError } = await addPostComment(ctx.user.id, postId, body);
       if (commentError) { notify(`No se pudo comentar: ${commentError.message}`); return false; }
       comments.push(data); return true;
     },
@@ -119,9 +122,9 @@ async function renderActivity(box, ctx) {
   });
   box.querySelectorAll('[data-delete-post]').forEach(button => button.onclick = () => openShredder({name:'publicación',image:button.closest('[data-post-card]')?.querySelector('img.community-media')?.src||'',onCommit:async()=>{
     const postId=button.dataset.deletePost, path=button.dataset.mediaPath;
-    const {error: deleteError}=await supabase.from('profile_posts').delete().eq('id',postId).eq('user_id',ctx.user.id);
+    const {error: deleteError}=await deletePost(ctx.user.id, postId);
     if(deleteError){notify(deleteError.message);return;}
-    const {error:storageError}=/\/(posts|session)\//.test(path)?await supabase.storage.from('profile-media').remove([path]):{error:null};
+    const {error:storageError}=/\/(posts|session)\//.test(path)?await removeMedia([path]):{error:null};
     if(storageError)notify(`Publicación eliminada, pero no se pudo borrar el archivo: ${storageError.message}`);
     renderCommunity(box.closest('#view')||document.querySelector('#view'),ctx);
   }}));
@@ -134,7 +137,7 @@ function shareButton() {
 function bindShareButton(box, ctx) {
   const open = $('[data-share-open]', box); if (!open) return;
   open.onclick = async () => {
-    const { data: closeRows = [] } = await supabase.from('close_friends').select('friend');
+    const { data: closeRows = [] } = await closeFriends();
     const modal = openSheet(`<div class="sheet-h"><h2>Compartir entrenamiento</h2>${closeButton()}</div>
       <form id="community-publish" class="community-publish"><label>Disciplina<select name="module_key">${MODULES.filter(([key])=>ctx.modules?.[key]).map(([key,title])=>`<option value="${key}">${title}</option>`).join('')}</select></label><label>Foto o video<input type="file" name="media" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime" required></label><label>Descripción<input name="caption" maxlength="500" placeholder="¿Qué entrenaste hoy?"></label>
         <fieldset class="share-audience"><legend>¿Quién puede verlo?</legend>
@@ -153,12 +156,12 @@ function bindShareButton(box, ctx) {
       button.disabled = true; msg.textContent = 'Subiendo publicación…';
       const ext = file.name.split('.').pop().toLowerCase().replace(/[^a-z0-9]/g, '');
       const path = `${ctx.user.id}/posts/${crypto.randomUUID()}.${ext}`;
-      const { error: uploadError } = await supabase.storage.from('profile-media').upload(path, file, { contentType: file.type, upsert: false });
+      const { error: uploadError } = await uploadMedia(path, file);
       if (uploadError) { button.disabled = false; msg.textContent = `No se pudo subir el archivo: ${uploadError.message}`; return; }
       const onlyClose = form.elements.visibility.value === 'close';
       const row = { user_id: ctx.user.id, module_key: form.elements.module_key.value, media_path: path, media_type: file.type.startsWith('video/') ? 'video' : 'image', caption: form.elements.caption.value.trim(), ...(onlyClose ? { visibility: 'close' } : {}) };
-      const { error: postError } = await supabase.from('profile_posts').insert(row);
-      if (postError) { await supabase.storage.from('profile-media').remove([path]); button.disabled = false; msg.textContent = `No se publicó: ${postError.message}`; return; }
+      const { error: postError } = await createPost(row);
+      if (postError) { await removeMedia([path]); button.disabled = false; msg.textContent = `No se publicó: ${postError.message}`; return; }
       notify(onlyClose ? 'Compartido con tus mejores amigos.' : 'Publicación compartida con tus amigos.', 'success'); close();
       renderCommunity(box.closest('#view') || document.querySelector('#view'), ctx);
     };
@@ -167,13 +170,13 @@ function bindShareButton(box, ctx) {
 
 async function renderMembers(box, ctx) {
   const [{data:people=[],error:directoryError},{data:edges=[],error:friendError}]=await Promise.all([
-    supabase.rpc('profile_directory'),
-    supabase.from('friendships').select('id,requester,addressee,status,created_at').or(`requester.eq.${ctx.user.id},addressee.eq.${ctx.user.id}`),
+    profileDirectory(),
+    friendEdges(ctx.user.id),
   ]);
   if(directoryError||friendError){box.innerHTML=`<div class="card warn">No se pudo cargar el directorio: ${esc(directoryError?.message||friendError?.message||'')}</div>`;return;}
   const edgeByPerson=new Map();
   for(const edge of edges){const other=edge.requester===ctx.user.id?edge.addressee:edge.requester;edgeByPerson.set(other,edge);}
-  const {data:closeRows=[]}=await supabase.from('close_friends').select('friend');
+  const {data:closeRows=[]}=await closeFriends();
   const closeSet=new Set(closeRows.map(row=>row.friend));
   const avatars=await Promise.all(people.map(async person=>[person.id,await avatarSrc(person,1800)]));
   const avatarMap=new Map(avatars);
@@ -187,22 +190,22 @@ async function renderMembers(box, ctx) {
   box.querySelectorAll('[data-avatar]').forEach(b=>b.onclick=()=>openPhotoViewer(avatarMap.get(b.dataset.avatar),people.find(x=>x.id===b.dataset.avatar)?.full_name||''));
   box.querySelectorAll('[data-close-friend]').forEach(button=>button.onclick=async()=>{
     const id=button.dataset.closeFriend,on=button.getAttribute('aria-pressed')==='true';button.disabled=true;
-    const {error}=on?await supabase.from('close_friends').delete().eq('owner',ctx.user.id).eq('friend',id):await supabase.from('close_friends').insert({friend:id});
+    const {error}=on?await removeCloseFriend(ctx.user.id, id):await addCloseFriend(id);
     if(error){button.disabled=false;notify(`No se pudo actualizar: ${error.message}`);return;}
     notify(on?'Quitado de mejores amigos.':'Añadido a mejores amigos.','success');renderCommunity(box.closest('#view')||document.querySelector('#view'),ctx);
   });
-  box.querySelectorAll('[data-view-profile]').forEach(b=>b.onclick=()=>openProfileCard(ctx,b.dataset.viewProfile));
+  box.querySelectorAll('[data-view-profile]').forEach(b=>b.onclick=()=>openPublicProfile(b.dataset.viewProfile));
   box.querySelectorAll('[data-add-friend]').forEach(button=>button.onclick=async()=>{
-    button.disabled=true;const {error}=await supabase.from('friendships').insert({requester:ctx.user.id,addressee:button.dataset.addFriend,status:'pending'});
+    button.disabled=true;const {error}=await sendFriendRequest(ctx.user.id, button.dataset.addFriend);
     if(error){button.disabled=false;notify('No se pudo enviar la solicitud: '+error.message);return;}notify('Ahora sigues a esta persona.','success');renderCommunity(box.closest('#view')||document.querySelector('#view'),ctx);
   });
   box.querySelectorAll('[data-accept-friend]').forEach(button=>button.onclick=async()=>{
-    button.disabled=true;const {error}=await supabase.from('friendships').update({status:'accepted'}).eq('id',button.dataset.acceptFriend).eq('addressee',ctx.user.id);
+    button.disabled=true;const {error}=await acceptFriendRequest(button.dataset.acceptFriend, ctx.user.id);
     if(error){button.disabled=false;notify('No se pudo aceptar: '+error.message);return;}notify('Ahora son amigos.','success');renderCommunity(box.closest('#view')||document.querySelector('#view'),ctx);
   });
   box.querySelectorAll('[data-remove-friend]').forEach(button=>button.onclick=async()=>{
     if(!(await confirmDialog('¿Quitar a este amigo?','Quitar amigo')))return;
-    const {error}=await supabase.from('friendships').delete().eq('id',button.dataset.removeFriend);
+    const {error}=await removeFriendship(button.dataset.removeFriend);
     if(error){notify(error.message);return;}renderCommunity(box.closest('#view')||document.querySelector('#view'),ctx);
   });
 }

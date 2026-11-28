@@ -6,7 +6,7 @@ Regla general: **cada cosa se define en un solo lugar**. Para cambiarla se toca 
 
 ```
 src/
-  supabase.js              cliente de Supabase y utilidades $ y esc
+  supabase.js              cliente de Supabase (solo lo usan los data.js)
   main.js, *.js, style.css landing (index.html)
   app/
     app.js                 arranque y rutas de la app de socios
@@ -19,9 +19,13 @@ src/
       95-card.css          componente card
     config/navigation.js   pestañas y disciplinas de la app
     shell/state.js         pantalla y sesión actuales (ctx)
-    core/                  utilidades sin pantalla (fechas, avisos, desplegables)
-    ui/                    componentes reutilizables (ventana, Volver/Cerrar, subir archivo…)
+    core/                  lo compartido sin pantalla: utilidades, reglas y datos comunes
+      <área>/data.js       consultas que usan varias features (social, perfil, sesión…)
+      router.js            para que una feature abra la pantalla de otra
+    ui/                    componentes reutilizables (ventana, Volver/Cerrar, ruta, compartir…)
     features/<área>/       una carpeta por área: home, running, plyo, club, profile, membership…
+      data.js              las consultas propias del área
+      ui.js, *.js          sus pantallas
     admin/
       sections.js          menú del panel
       state.js, shared.js  perfil de quien administra y piezas comunes
@@ -31,7 +35,18 @@ tests/
   harness/                 la app con datos falsos, para comparar antes y después
 ```
 
-Dependencias permitidas: `features` y `admin` usan `ui` y `core`. Un componente de `ui` no debería conocer pantallas concretas.
+## Capas
+
+```
+pantallas (features, admin)  →  ui  →  core  →  data.js  →  supabase.js  →  Supabase
+```
+
+1. **Solo un `data.js` importa `supabase.js`.** Una pantalla llama a una función (`listEvents()`), nunca arma la consulta.
+2. **Una feature no importa archivos de otra.** Si dos la necesitan, se mueve a `core/` (datos y reglas) o a `ui/` (algo que se ve).
+3. `core`, `ui` y el panel no importan features.
+4. Para abrir la pantalla de otra área: `openScreen('membership', view)` (`core/router.js`); `app.js` registra las pantallas.
+
+`npm run check` falla si alguna de estas reglas se rompe.
 
 ## «Quiero cambiar…»
 
@@ -52,6 +67,12 @@ Dependencias permitidas: `features` y `admin` usan `ui` y `core`. Un componente 
 Los valores base de una card (`padding`, margen) pueden ser ajustados por una pantalla concreta; en ese caso manda la regla de esa pantalla.
 
 ## «Quiero agregar…»
+
+**Una consulta:** una función en el `data.js` del área (o en `core/<área>/data.js` si la usan varias):
+```js
+export const listRaces = (userId) => supabase.from('races').select('*').eq('user_id', userId);
+// en la pantalla:  const { data, error } = await listRaces(ctx.user.id);
+```
 
 **Una card:** `<article class="card">…</article>`. Ya sale con el estilo correcto en claro y oscuro. No le escribas sombra, borde ni radio.
 
@@ -95,7 +116,7 @@ El arnés usa datos falsos: no prueba Supabase, permisos, GPS ni mapas reales.
 
 ## Pendiente (siguientes mejoras)
 
-1. `features/plyo/plyo.js` (~1.080 líneas) y `features/running/running.js` (~860): dividir por pantalla.
+1. `features/plyo/ui.js` (~1.070 líneas) y `features/running/ui.js` (~850): dividir por pantalla.
 2. Las hojas de `styles/` conservan reglas que se pisan entre sí (muchos `!important`): limpiarlas zona por zona usando `compare`.
-3. Las consultas a Supabase están dentro de las pantallas: moverlas a un `data.js` por área.
+3. `data.js` devuelve la respuesta de Supabase tal cual: las pantallas aún revisan `error` y dan forma a los datos.
 4. `tests/running-tracker.test.js` tiene 2 pruebas que ya fallaban antes de esta reorganización.

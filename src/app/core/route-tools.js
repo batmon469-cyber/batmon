@@ -1,5 +1,5 @@
 // Herramientas de rutas: comparación de rutas repetidas, cobertura de ruta planeada y enrutamiento por calles.
-import { distanceBetween } from './running-tracker.js';
+import { distanceBetween } from './geo.js';
 
 const flatPoints = (segs) => {
   const flat = Array.isArray(segs?.[0]) ? segs.flat() : (segs || []);
@@ -86,7 +86,6 @@ export function coverage(planned, segments) {
   const samples = resample(plan, 60);
   return samples.filter((p) => distToPolyline(p, actual) <= 50).length / samples.length;
 }
-
 /* ---------- Miniatura SVG de una ruta (segmentos de {lat,lon} o de [lat,lon]) ---------- */
 export function thumbSvg(segments, { cls = 'run-history-route', label = 'Vista previa del recorrido' } = {}) {
   const ll = (p) => (Array.isArray(p) ? { lat: +p[0], lon: +p[1] } : { lat: +p.lat, lon: +p.lon });
@@ -99,7 +98,6 @@ export function thumbSvg(segments, { cls = 'run-history-route', label = 'Vista p
   const d = groups.map((g) => g.map((p, i) => `${i ? 'L' : 'M'} ${(5 + (p.lon - minLon) / xr * 62).toFixed(1)} ${(35 - (p.lat - minLat) / yr * 30).toFixed(1)}`).join(' '));
   return `<svg class="${cls}" viewBox="0 0 72 40" aria-label="${label}" role="img">${d.map((x) => `<path d="${x}"/>`).join('')}</svg>`;
 }
-
 /* ---------- Calle o lugar de un punto (OpenStreetMap), con memoria para no repetir consultas ---------- */
 const streetCache = new Map();
 export async function reverseStreet(lat, lon) {
@@ -112,12 +110,10 @@ export async function reverseStreet(lat, lon) {
   } catch { /* sin conexión: se muestran solo las coordenadas */ }
   streetCache.set(key, out); return out;
 }
-
 /* ---------- Ruta planeada guardada en el dispositivo (Running) ---------- */
 const plannedKey = (userId) => `batmon_planned_route_${userId}`;
 export function getPlannedRoute(userId) { try { return JSON.parse(localStorage.getItem(plannedKey(userId))); } catch { return null; } }
 export function setPlannedRoute(userId, route) { try { if (route) localStorage.setItem(plannedKey(userId), JSON.stringify(route)); else localStorage.removeItem(plannedKey(userId)); } catch { /* sin almacenamiento */ } }
-
 /* ---------- Enrutamiento por calles (OpenStreetMap) ---------- */
 const SERVICE = { foot: ['routed-foot', 'foot'], bike: ['routed-bike', 'bike'], car: ['routed-car', 'driving'] };
 export const PROFILE_LABEL = { foot: 'A pie', bike: 'Bici' };

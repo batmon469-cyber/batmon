@@ -1,16 +1,20 @@
-import { supabase, $, esc } from '../../../supabase.js';
 import { openShredder } from '../../ui/shredder.js';
-import { mountPlyoCoach } from '../coach/coach-ui.js';
-import { loadAthlete, saveAthlete, plyoWeekIndex, plyoItems } from '../coach/coach.js';
-import { localize, searchExercises, equipEs, muscleEs } from './exercise-i18n.js';
-import { fmt, today, num, LEVEL, draft, confirmDialog, notify, weekStart, monthStart, exerciseImgUrl, closeButton } from '../../core/common.js';
-import { shareSectionMarkup, bindShareSection, readShare, publishShare, activityLogros } from '../club/share.js';
-import { sessionMediaMarkup, readSessionMedia, saveSessionMedia } from '../profile/profile-ui.js';
+import { mountPlyoCoach } from '../../ui/coach.js';
+import { plyoWeekIndex, loadAthlete, plyoItems, saveAthlete } from '../../core/coach.js';
+import { localize, equipEs, searchExercises, muscleEs } from './exercise-i18n.js';
+import { exerciseImgUrl, today, notify, draft, confirmDialog, closeButton, num, weekStart, monthStart, fmt, LEVEL } from '../../core/common.js';
 import { openSheet as modal } from '../../ui/sheet.js';
 import { backButton } from '../../ui/back-button.js';
+import { esc, $ } from '../../core/dom.js';
+import { sessionMediaMarkup, saveSessionMedia, readSessionMedia } from '../../ui/session-media.js';
+import { shareSectionMarkup, bindShareSection, readShare, publishShare } from '../../ui/share-section.js';
+import { activityLogros } from '../../core/logros.js';
+import { copyNamedRoutine, copyRoutine, createAssessment, createExercise, createPlyoWorkout, createRoutine, createRoutines, createWorkoutSets, deleteAssessment, deleteExercise, deleteMyRoutines, deleteRoutines, deleteWorkout, listPlyoExercises, myAssessments, myRoutines, otherPlyoWorkouts, plyoHistory, recentPlyoWorkouts, saveWeekPlan, updateRoutine, updateRoutineItems, updateWorkout } from './data.js';
+import { plyoPlanRow } from '../../core/plans/data.js';
 
 const DRAFT_KEY = 'batmon_plyo_draft_v2';
 const REST_IMG = '/descanso.webp';
+
 const DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 const FIELD_LABELS = { // clave BD -> [etiqueta corta, step]
   reps: ['Reps', 1], contacts: ['Contactos', 1], height_cm: ['Altura cm', 0.5],
@@ -49,7 +53,6 @@ let copiedDay = null;       // {routineId:string|null, rest:boolean} | null
 let progressPeriod = 'week';
 const userDraftKey = () => `${DRAFT_KEY}_${ownerKey}`;
 
-
 export async function renderPlyo(view, ctx) {
   if (!ctx.canRegister) {
     view.innerHTML = '<h1>Pliometría</h1><div class="card warn">Tu membresía del mes aún no está aprobada. Cuando se apruebe podrás registrar sesiones. <a href="#pago">Ir a Membresía</a></div>';
@@ -57,9 +60,9 @@ export async function renderPlyo(view, ctx) {
   }
   if (ownerKey !== ctx.user.id) { ownerKey = ctx.user.id; W = null; section = 'train'; activeView = 'home'; planPage = null; dayDraft = null; editId = null; draftPlan = null; }
   const [{ data: exData = [], error: exError }, { data: planRow }, { data: routineRows = [], error: routineError }] = await Promise.all([
-    supabase.from('exercises').select('*').eq('category', 'plyometrics').eq('is_active', true).order('name'),
-    supabase.from('plyo_plans').select('plan').eq('user_id', ctx.user.id).maybeSingle(),
-    supabase.from('plyo_routines').select('*').eq('user_id', ctx.user.id).order('created_at'),
+    listPlyoExercises(),
+    plyoPlanRow(ctx.user.id),
+    myRoutines(ctx.user.id),
   ]);
   if (exError) { view.innerHTML = `<p class="msg">No se pudo cargar el catálogo: ${esc(exError.message)}</p>`; return; }
   catalog = exData.map((e) => { localize(e); e._group = groupLabel(plyoGroup(e)); return e; }); weekPlan = planRow?.plan || {}; routines = routineRows.map((r) => ({ ...r, name: String(r.name || '').replace(/\s*\((copia|copiado)\)\s*$/i, '') })); ensurePlans();
@@ -86,7 +89,6 @@ export async function renderPlyo(view, ctx) {
   else if (section === 'plan') renderPlan(box, view, ctx);
   else await renderProgress(box, view, ctx);
 }
-
 /* --------------------------------- Entrenar --------------------------------- */
 function renderTrain(box, view, ctx) {
   if (activeView === 'session' && W) { box.innerHTML = '<i class="plyo-subpage-marker" hidden></i>'; const host = document.createElement('div'); box.appendChild(host); drawSession(host, view, ctx); return; }
@@ -137,7 +139,6 @@ async function startRoutineSession(routine, planDay, view, ctx) {
   W = { ...blankW(), items, routineId: routine.id, planDay, cur: 0, startedAt: Date.now() };
   draft.set(userDraftKey(), W); activeView = 'session'; await renderPlyo(view, ctx);
 }
-
 /* --------------------------------- Sesión activa (página propia) --------------------------------- */
 let sesRestEnd = 0, sesTransAt = 0, sesTick = 0, sesFinishing = false, sesNoteOpen = false, sesAudio = null, sesPrevReady = false;
 const sesSave = () => draft.set(userDraftKey(), W);
@@ -315,24 +316,21 @@ async function finishSession(box, view, ctx) {
   if (!items.length) { msg.textContent = 'Completa al menos una serie.'; return; }
   const btn = $('#savew', box); btn.disabled = true;
   const share = readShare(box, 'Sesión de pliometría');
-  const { data: w, error } = await supabase.from('workouts').insert({
-    kind: 'plyometrics', performed_on: W.date, duration_min: Math.min(999, Math.max(0.1, Math.round(((W.endedAt || Date.now()) - (W.startedAt || Date.now())) / 6000) / 10)), rpe: num(W.rpe), notes: W.notes.trim() || null,
-    source_routine_id: W.routineId || null, plan_day: W.planDay || null,
-  }).select('id').single();
+  const { data: w, error } = await createPlyoWorkout(W);
   if (error) { msg.textContent = 'Error: ' + error.message; btn.disabled = false; return; }
   const rows = items.flatMap((it) => it.sets.map((s, j) => {
     const r = { workout_id: w.id, exercise_id: it.ex, position: it.pos, set_no: j + 1 };
     Object.entries(s).forEach(([k, v]) => { if (k[0] !== '_') r[k] = num(v); });
     return r;
   }));
-  const { error: e2 } = await supabase.from('workout_sets').insert(rows);
-  if (e2) { await supabase.from('workouts').delete().eq('id', w.id); msg.textContent = 'Error en las series: ' + e2.message; btn.disabled = false; return; }
+  const { error: e2 } = await createWorkoutSets(rows);
+  if (e2) { await deleteWorkout(w.id); msg.textContent = 'Error en las series: ' + e2.message; btn.disabled = false; return; }
   let mediaRes = { error: null };
   try { mediaRes = await saveSessionMedia(ctx, readSessionMedia(box), { kind: 'plyo', ref: w.id }); } catch (mediaFail) { mediaRes = { error: mediaFail }; }
   let shareError = null;
   if (share) {
     const sec = Math.round(((W.endedAt || Date.now()) - (W.startedAt || Date.now())) / 1000);
-    const { data: prev = [] } = await supabase.from('workouts').select('kind').eq('kind', 'plyometrics').neq('id', w.id);
+    const { data: prev = [] } = await otherPlyoWorkouts(w.id);
     const stats = { duration_sec: sec, sets: rows.length, exercises: items.length, logros: activityLogros({ kind: 'plyo', previous: prev || [] }) };
     ({ error: shareError } = await publishShare(ctx.user.id, { kind: 'plyo', sourceId: w.id, performedOn: W.date, stats, route: [], share }));
   }
@@ -364,16 +362,14 @@ async function maybeUpdateRoutine(ctx, w) {
     if (it.solo) out.solo_reps = true; if (it.note) out.note = it.note;
     return out;
   });
-  const { error } = await supabase.from('plyo_routines').update({ items: newItems, updated_at: new Date().toISOString() }).eq('id', routine.id);
+  const { error } = await updateRoutineItems(newItems, routine.id);
   if (error) notify('No se pudo actualizar la rutina: ' + error.message); else notify('Rutina actualizada.', 'success');
 }
-
 /* ----------------------------------- Mi plan ----------------------------------- */
 function weekDates() {
   const now = new Date(); const monday = new Date(now); monday.setDate(now.getDate() - ((now.getDay() + 6) % 7));
   return DAYS.map((_, i) => { const d = new Date(monday); d.setDate(monday.getDate() + i); return d; });
 }
-
 /* ---- Rutinas semanales (planificaciones): cada una guarda sus 7 días ---- */
 let editId = null;          // plan que se está viendo/editando
 let draftPlan = null;       // plan nuevo que aún no se creó
@@ -392,7 +388,7 @@ function ensurePlans() {
 }
 function mirrorActive(plan) { const base = { ...weekPlan }; DAYS.forEach((d) => delete base[d]); Object.assign(base, plan?.days || {}); weekPlan = base; }
 async function savePlans(ctx) {
-  const { error } = await supabase.from('plyo_plans').upsert({ user_id: ctx.user.id, plan: weekPlan, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+  const { error } = await saveWeekPlan(ctx.user.id, weekPlan);
   if (error) { notify('No se pudo guardar el plan: ' + error.message); return false; }
   return true;
 }
@@ -412,7 +408,7 @@ async function clonePlan(ctx, plan, nameOverride) {
     const e = plan.days?.[d]; if (!e) continue;
     const src = e.routineId && routines.find((r) => r.id === e.routineId);
     if (src) {
-      const { data, error } = await supabase.from('plyo_routines').insert({ user_id: ctx.user.id, name: src.name, focus: src.focus, items: JSON.parse(JSON.stringify(src.items)) }).select('*').single();
+      const { data, error } = await copyRoutine(ctx.user.id, src);
       if (error) throw error;
       routines = [...routines, data]; days[d] = { ...e, routineId: data.id };
     } else days[d] = { ...e };
@@ -421,7 +417,7 @@ async function clonePlan(ctx, plan, nameOverride) {
 }
 async function dropRoutines(ids) {
   const ids2 = ids.filter(Boolean); if (!ids2.length) return;
-  await supabase.from('plyo_routines').delete().in('id', ids2);
+  await deleteRoutines(ids2);
   routines = routines.filter((r) => !ids2.includes(r.id));
 }
 function openPlan(id, view, ctx) { editId = id; planBase = 'days'; planPage = 'days'; renderPlyo(view, ctx); }
@@ -480,7 +476,6 @@ function renderPlan(box, view, ctx) {
   box.querySelectorAll('[data-plan-select]').forEach((b) => (b.onclick = async () => { await selectPlan(ctx, b.dataset.planSelect); renderPlyo(view, ctx); }));
   $('#open-lib-plan', box).onclick = () => openLibrary(ctx, view);
 }
-
 /* --------------------- Mi plan · página de días y editor de día --------------------- */
 const ICON = {
   back: '<svg viewBox="0 0 24 24"><path d="M21 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H21z"/></svg>',
@@ -547,7 +542,7 @@ let prevSets = {};          // exercise_id -> series de la última sesión (colu
 let saveTimer = 0, saveChain = Promise.resolve();
 
 async function loadPrevSets() {
-  const { data = [] } = await supabase.from('workouts').select('id, performed_on, workout_sets(*)').eq('kind', 'plyometrics').order('performed_on', { ascending: false }).limit(40);
+  const { data = [] } = await recentPlyoWorkouts();
   prevSets = {};
   data.forEach((w) => (w.workout_sets || []).forEach((s) => { (prevSets[s.exercise_id] ||= []).push(s); }));
 }
@@ -564,7 +559,6 @@ function daySubtitle(entry) {
   const names = (r?.items || []).slice(0, 2).map((it) => name(exById(it.exercise_id)));
   return names.length ? names.join(' · ') + (r.items.length > 2 ? '…' : '') : 'Sin configurar';
 }
-
 /* ---- página: los 7 días en fila vertical (de una rutina semanal) ---- */
 function drawDays(box, view, ctx) {
   const creating = planPage === 'create', plan = planOf(editId);
@@ -635,7 +629,7 @@ async function pasteDay(day, box, view, ctx) {
     const src = routines.find((r) => r.id === copiedDay.routineId);
     let routineId = null;
     if (src) { // la rutina pegada es independiente de la original
-      const { data, error } = await supabase.from('plyo_routines').insert({ user_id: ctx.user.id, name: String(src.name).slice(0, 80), focus: src.focus, items: JSON.parse(JSON.stringify(src.items)) }).select('*').single();
+      const { data, error } = await copyNamedRoutine(ctx.user.id, src);
       if (error) { notify(error.message); return; }
       routines = [...routines, data]; routineId = data.id;
     }
@@ -643,7 +637,6 @@ async function pasteDay(day, box, view, ctx) {
   }
   notify(`Pegado en ${day}.`, 'success'); drawDays(box, view, ctx);
 }
-
 /* ---- editor de un día ---- */
 async function openDayEditor(day, box, view, ctx) {
   const entry = dayEntry(day) || {};
@@ -672,11 +665,11 @@ async function persistDay(ctx) {
     const auto = d.name || `${planOf(d.planId)?.name || 'Rutina'} · ${d.day}`;
     const row = { name: auto.slice(0, 80), focus: groups.map(groupLabel).join(', ').slice(0, 200) || null, items, updated_at: new Date().toISOString() };
     if (routineId) {
-      const { data, error } = await supabase.from('plyo_routines').update(row).eq('id', routineId).select('*').single();
+      const { data, error } = await updateRoutine(row, routineId);
       if (error) throw error;
       routines = routines.map((r) => (r.id === routineId ? data : r));
     } else {
-      const { data, error } = await supabase.from('plyo_routines').insert({ user_id: ctx.user.id, ...row }).select('*').single();
+      const { data, error } = await createRoutine(ctx.user.id, row);
       if (error) throw error;
       routines = [...routines, data]; routineId = data.id; d.routineId = routineId;
     }
@@ -801,7 +794,6 @@ async function setDayPlan(ctx, day, value, planId = editId) {
   if (weekPlan._activePlan === plan.id) mirrorActive(plan);
   await savePlans(ctx);
 }
-
 /* ------------------------- Plan guiado (cuestionario) ------------------------- */
 const groupIdOf = (label) => PLYO_GROUPS.find((g) => g[1] === label)?.[0];
 function coachHooks(view, ctx) {
@@ -812,10 +804,10 @@ async function applyCoachPlan(ctx, plan) {
     const w = plyoWeekIndex(plan);
     const prev = (await loadAthlete(ctx.user.id)).plyoPlan;
     const rows = plan.sessions.map((s) => ({ user_id: ctx.user.id, name: `Plan · ${s.name}`.slice(0, 80), focus: s.groups.join(', ').slice(0, 200), items: plyoItems(plan, s, w, catalog) }));
-    const { data: made, error } = await supabase.from('plyo_routines').insert(rows).select('*');
+    const { data: made, error } = await createRoutines(rows);
     if (error) throw error;
     const oldIds = (prev?.sessions || []).map((s) => s.routineId).filter(Boolean);
-    if (oldIds.length) await supabase.from('plyo_routines').delete().in('id', oldIds).eq('user_id', ctx.user.id);
+    if (oldIds.length) await deleteMyRoutines(oldIds, ctx.user.id);
     routines = [...routines.filter((r) => !oldIds.includes(r.id)), ...made];
     plan.sessions.forEach((s, i) => { s.routineId = made[i].id; });
     const days = {};
@@ -838,19 +830,18 @@ async function syncCoachWeek(ctx) {
       const r = routines.find((x) => x.id === s.routineId); if (!r) continue;
       if (r.items.map((i) => i.exercise_id).join() !== s.ids.join()) continue;     // el socio la modificó: no se toca
       const items = plyoItems(plan, s, w, catalog);
-      const { error } = await supabase.from('plyo_routines').update({ items, updated_at: new Date().toISOString() }).eq('id', r.id);
+      const { error } = await updateRoutineItems(items, r.id);
       if (!error) r.items = items;
     }
     plan.appliedWeek = w; await saveAthlete(ctx.user.id, { ...a, plyoPlan: plan });
   } catch { /* sin plan o sin base de datos de planes */ }
 }
-
 /* ----------------------------------- Progreso ----------------------------------- */
 async function renderProgress(box, view, ctx) {
   const athlete = await loadAthlete(ctx.user.id).catch(() => ({}));
   const [{ data: ws = [], error }, { data: assess = [], error: assessError }] = await Promise.all([
-    supabase.from('workouts').select('*, workout_sets(*, exercises(name,name_es,images))').eq('kind', 'plyometrics').order('performed_on', { ascending: false }).order('created_at', { ascending: false }).limit(200),
-    supabase.from('plyo_assessments').select('*').eq('user_id', ctx.user.id).order('measured_on', { ascending: false }).limit(100),
+    plyoHistory(),
+    myAssessments(ctx.user.id),
   ]);
   if (error) { box.innerHTML = `<p class="msg">${esc(error.message)}</p>`; return; }
 
@@ -904,7 +895,7 @@ async function renderProgress(box, view, ctx) {
   mountPlyoCoach($('#plyo-coach', box), ctx, coachHooks(view, ctx));
   box.querySelectorAll('[data-period]').forEach((b) => (b.onclick = () => { progressPeriod = b.dataset.period; renderProgress(box, view, ctx); }));
   box.querySelectorAll('[data-del]').forEach((b) => (b.onclick = () => openShredder({ name: 'sesión', onCommit: async () => {
-    const { error: e } = await supabase.from('workouts').delete().eq('id', b.dataset.del);
+    const { error: e } = await deleteWorkout(b.dataset.del);
     if (e) notify(e.message); else renderProgress(box, view, ctx);
   } })));
   box.querySelectorAll('[data-edit-session]').forEach((b) => (b.onclick = () => editSessionMeta(ws.find((w) => w.id === b.dataset.editSession), box, view, ctx)));
@@ -920,7 +911,7 @@ function editSessionMeta(w, box, view, ctx) {
     <label for="em-notes">Notas</label><textarea id="em-notes" maxlength="300" rows="2">${esc(w.notes || '')}</textarea>
     <div class="sheet-f"><button class="btn" id="em-save" type="button">Guardar</button></div><p class="msg" id="em-msg"></p>`);
   $('#em-save', m).onclick = async () => {
-    const { error } = await supabase.from('workouts').update({ performed_on: $('#em-date', m).value, duration_min: num($('#em-dur', m).value), rpe: num($('#em-rpe', m).value), notes: $('#em-notes', m).value.trim() || null }).eq('id', w.id);
+    const { error } = await updateWorkout($('#em-date', m).value, $('#em-dur', m).value, $('#em-rpe', m).value, $('#em-notes', m).value.trim() || null, w.id);
     if (error) { $('#em-msg', m).textContent = error.message; return; }
     m.remove(); notify('Sesión actualizada.', 'success'); renderProgress(box, view, ctx);
   };
@@ -976,17 +967,16 @@ function bindAssessmentForm(box, view, ctx) {
     const reachStand = num(val('assessment-reach-stand')), reachJump = num(val('assessment-reach-jump')), wall = reachStand > 0 && reachJump > reachStand && !(num(val('assessment-height')) > 0) ? Number((reachJump - reachStand).toFixed(1)) : null;
     const row = { test_type: val('assessment-type'), measured_on: val('assessment-date'), jump_height_cm: wall ?? num(val('assessment-height')), flight_time_ms: num(val('assessment-flight')), contact_time_ms: num(val('assessment-contact')), rsi: num(val('assessment-rsi')), notes: val('assessment-notes').trim() || null };
     if (!Object.entries(row).some(([k, value]) => ['jump_height_cm', 'flight_time_ms', 'contact_time_ms', 'rsi'].includes(k) && typeof value === 'number' && value > 0)) { msg.textContent = 'Registra al menos una medición real.'; button.disabled = false; return; }
-    const { error: saveError } = await supabase.from('plyo_assessments').insert(row);
+    const { error: saveError } = await createAssessment(row);
     if (saveError) { msg.textContent = 'No se pudo guardar: ' + saveError.message; button.disabled = false; return; }
     notify('Evaluación guardada.', 'success'); await renderProgress(box, view, ctx);
   };
   box.querySelectorAll('[data-assessment-delete]').forEach((button) => (button.onclick = async () => {
     if (!(await confirmDialog('¿Borrar esta evaluación?', 'Borrar evaluación'))) return;
-    const { error: deleteError } = await supabase.from('plyo_assessments').delete().eq('id', button.dataset.assessmentDelete).eq('user_id', ctx.user.id);
+    const { error: deleteError } = await deleteAssessment(button.dataset.assessmentDelete, ctx.user.id);
     if (deleteError) notify(deleteError.message); else await renderProgress(box, view, ctx);
   }));
 }
-
 /* ------------------------- Selector de ejercicios (sesión) ------------------------- */
 function picker(ctx, onPick) {
   const chosen = new Set();
@@ -1034,13 +1024,12 @@ function customForm(ctx, onDone) {
       level: $('#cl', m).value, equipment: $('#ce', m).value.trim() || null,
       primary_muscles: $('#cm', m).value.split(',').map((s) => s.trim()).filter(Boolean),
       instructions: $('#ci', m).value.split('\n').map((s) => s.trim()).filter(Boolean) };
-    const { error } = await supabase.from('exercises').insert(row);
+    const { error } = await createExercise(row);
     if (error) { $('#cmsg', m).textContent = error.message; return; }
     onDone({ ...row, images: [], secondary_muscles: [] }); m.remove();
   };
   void ctx;
 }
-
 /* ------------------------------ Biblioteca ------------------------------ */
 function openLibrary(ctx, view) {
   const m = modal(`<div class="sheet-h"><b>Biblioteca de ejercicios (${catalog.length})</b>${closeButton()}</div><div id="lib-body"></div>`);
@@ -1072,7 +1061,7 @@ function detail(e, ctx, view) {
   const d = $('#del', m);
   if (d) d.onclick = async () => {
     if (!(await confirmDialog('¿Borrar este ejercicio?', 'Borrar ejercicio'))) return;
-    const { error } = await supabase.from('exercises').delete().eq('id', e.id);
+    const { error } = await deleteExercise(e.id);
     if (error) notify('No se puede borrar (¿ya está en una sesión?): ' + error.message); else { m.remove(); renderPlyo(view, ctx); }
   };
 }

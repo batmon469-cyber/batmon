@@ -1,28 +1,31 @@
 // Pantalla de Inicio.
-import { supabase, esc } from '../../../supabase.js';
 import { monthStart, weekStart, today, iso, fmt, DISC, RUN_TYPE, exerciseImgUrl } from '../../core/common.js';
 import { ctx } from '../../shell/state.js';
-import { reportProgress } from '../profile/social.js';
-import { runSessionOn, whenLabel, sessionLine } from '../coach/coach.js';
+import { runSessionOn, whenLabel, sessionLine } from '../../core/coach.js';
 import { buildUnifiedCalendar, setupUnifiedCalendar } from './calendar.js';
+import { reportProgress } from '../../core/progress.js';
+import { esc } from '../../core/dom.js';
+import { homeChallenges, homeEvents, homeExercises, homeRoutines, monthMemberships, recentActivities, recentWorkouts, signedEventImage } from './data.js';
+import { runPlanRow } from '../../core/coach/data.js';
+import { plyoPlanRow, trainingPlanRow } from '../../core/plans/data.js';
+import { unreadEventCount } from '../../core/notifications/data.js';
 
 /* ---------------- Calendario Neumórfico Mobile-First (cal10) ---------------- */
 let homeDayTimer = 0;
-
 /* ---------------- Inicio ---------------- */
 export async function renderHome(v) {
   const [activityResult, workoutResult, membershipResult, planResult, eventResult, notificationResult, exerciseResult, challengeResult, plyoPlanResult, plyoRoutineResult, runPlanResult] = await Promise.all([
-    supabase.from('activities').select('*').order('performed_on', { ascending: false }).limit(300),
-    supabase.from('workouts').select('id, kind, performed_on, duration_min, workout_sets(id, exercise_id, reps, weight_kg)').order('performed_on', { ascending: false }).limit(150),
-    supabase.from('memberships').select('*').eq('period', monthStart()).order('created_at', { ascending: false }),
-    supabase.from('training_plans').select('plan').eq('user_id', ctx.user.id).maybeSingle(),
-    supabase.from('events').select('id,title,description,event_date,location,image_path,category').order('event_date'),
-    supabase.from('event_notifications').select('id', { count: 'exact', head: true }).eq('user_id', ctx.user.id).eq('is_read', false),
-    supabase.from('exercises').select('id,name,name_es,category,images').in('category', ['training', 'plyometrics']).eq('is_active', true),
-    supabase.from('club_challenges').select('id,title,discipline,starts_on,ends_on').order('starts_on'),
-    supabase.from('plyo_plans').select('plan').eq('user_id', ctx.user.id).maybeSingle(),
-    supabase.from('plyo_routines').select('id,name,items').eq('user_id', ctx.user.id),
-    supabase.from('run_plans').select('plan').eq('user_id', ctx.user.id).maybeSingle(),
+    recentActivities(),
+    recentWorkouts(),
+    monthMemberships(),
+    trainingPlanRow(ctx.user.id),
+    homeEvents(),
+    unreadEventCount(ctx.user.id),
+    homeExercises(),
+    homeChallenges(),
+    plyoPlanRow(ctx.user.id),
+    homeRoutines(ctx.user.id),
+    runPlanRow(ctx.user.id),
   ]);
   const acts = activityResult.data || [];
   const ws = workoutResult.data || [];
@@ -38,7 +41,7 @@ export async function renderHome(v) {
   const calendarEvents = await Promise.all(clubEvents.map(async (event) => {
     if (!event.image_path) return { ...event, image_url: '' };
     if (event.image_path.startsWith('http')) return { ...event, image_url: event.image_path };
-    const { data: image } = await supabase.storage.from('event-media').createSignedUrl(event.image_path, 3600);
+    const { data: image } = await signedEventImage(event.image_path);
     return { ...event, image_url: image?.signedUrl || '' };
   }));
 

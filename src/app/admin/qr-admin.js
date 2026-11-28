@@ -1,9 +1,10 @@
 // Administración → Pagos: cambiar el QR (recortando solo el código), su vencimiento y la animación.
-import { supabase, esc } from '../../supabase.js';
-import { notify, closeButton, today } from '../core/common.js';
-import { detectQr } from '../features/membership/qr-detect.js';
-import { QR_ANIMS, loadPaymentQr, qrUrl, qrExpired, qrDate, qrFrame } from '../features/membership/qr-pay.js';
+import { closeButton, today, notify } from '../core/common.js';
+import { detectQr } from '../core/qr-detect.js';
+import { loadPaymentQr, qrExpired, qrDate, qrUrl, QR_ANIMS, qrFrame } from '../ui/qr-pay.js';
 import { openSheet } from '../ui/sheet.js';
+import { esc } from '../core/dom.js';
+import { removeQrImages, savePaymentQr, uploadQrImage } from './data.js';
 
 const HINT = 'Falta aplicar la migración 0034 en Supabase.';
 
@@ -116,15 +117,15 @@ function openEditor(row, done) {
     let path = row?.image_path || null;
     if (state.source) {
       path = `qr-${Date.now()}.png`;
-      const up = await supabase.storage.from('payment-qr').upload(path, await state.blob, { contentType: 'image/png' });
+      const up = await uploadQrImage(await state.blob, path);
       if (up.error) { submit.disabled = false; msg.textContent = `No se pudo subir: ${up.error.message}. ${HINT}`; return; }
     }
-    const { error } = await supabase.from('payment_qr').upsert({ id: 1, image_path: path, expires_on: expires, animation: state.anim, animation_on: state.on, updated_at: new Date().toISOString() });
+    const { error } = await savePaymentQr(expires, state.anim, state.on, path);
     if (error) {
-      if (state.source) await supabase.storage.from('payment-qr').remove([path]);
+      if (state.source) await removeQrImages([path]);
       submit.disabled = false; msg.textContent = `No se pudo guardar: ${error.message}. ${HINT}`; return;
     }
-    if (state.source && row?.image_path) await supabase.storage.from('payment-qr').remove([row.image_path]);
+    if (state.source && row?.image_path) await removeQrImages([row.image_path]);
     notify('QR actualizado.', 'success'); m.remove(); done();
   };
   paintPreview();

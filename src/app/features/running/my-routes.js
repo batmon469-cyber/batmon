@@ -1,10 +1,11 @@
 // "Mis rutas" (Running): las rutas que creaste, guardadas en la tabla club_routes (privadas por defecto).
 // Se reutiliza lo que ya existe: miniatura y calle de route-tools.js, mapa de route-picker.js.
-import { esc } from '../../../supabase.js';
-import { thumbSvg, reverseStreet } from './route-tools.js';
-import { mountRouteMap } from './route-picker.js';
+import { thumbSvg, reverseStreet } from '../../core/route-tools.js';
+import { mountRouteMap } from '../../ui/route-picker.js';
 import { notify } from '../../core/common.js';
 import { openShredder } from '../../ui/shredder.js';
+import { esc } from '../../core/dom.js';
+import { deleteMyRoute, myRoutes, routesWithDistance, saveRoute } from './data.js';
 
 const LEVEL = { facil: 'Fácil', moderada: 'Moderada', dificil: 'Difícil' };
 const SURFACE = { asfalto: 'Asfalto', tierra: 'Tierra', pista: 'Pista', montana: 'Montaña', mixta: 'Mixta' };
@@ -14,22 +15,22 @@ const near = (a, b) => Math.abs(a[0] - b[0]) < 0.0004 && Math.abs(a[1] - b[1]) <
 const thin = (pts, max = 1500) => (pts.length <= max ? pts : Array.from({ length: max }, (_, i) => pts[Math.round(i * (pts.length - 1) / (max - 1))]));
 
 /** Guarda la ruta marcada en tu biblioteca (sin duplicar una igual). Nunca lanza: guardar es un extra. */
-export async function saveRouteToLibrary(supabase, userId, route) {
+export async function saveRouteToLibrary(userId, route) {
   try {
     const pts = thin((route?.points || []).map((p) => [+p[0], +p[1]]));
     if (pts.length < 2) return;
     const km = Number(Number(route.distance_km).toFixed(2));
-    const { data: same } = await supabase.from('club_routes').select('points').eq('user_id', userId).eq('distance_km', km).limit(20);
+    const { data: same } = await routesWithDistance(userId, km);
     if ((same || []).some((r) => r.points?.length > 1 && near(r.points[0], pts[0]) && near(r.points.at(-1), pts.at(-1)))) return;
     const d = new Date(), name = `Ruta ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} · ${km2(km)} km`;
-    await supabase.from('club_routes').insert({ user_id: userId, name, distance_km: km, points: pts, shared: false });
+    await saveRoute(userId, name, km, pts);
   } catch { /* sin tabla o sin conexión: la ruta de hoy igual funciona */ }
 }
 
 /** Dibuja la tarjeta "Mis rutas" dentro de `host` (un <details> con [data-mr-count] y [data-mr-body]). */
-export async function mountMyRoutes(host, { supabase, userId, onUse }) {
+export async function mountMyRoutes(host, { userId, onUse }) {
   const body = host.querySelector('[data-mr-body]'), count = host.querySelector('[data-mr-count]');
-  const { data, error } = await supabase.from('club_routes').select('id,name,description,difficulty,surface,distance_km,elevation_gain_m,points,shared,created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(60);
+  const { data, error } = await myRoutes(userId);
   if (!host.isConnected) return;
   if (error) { count.textContent = 'No disponible'; body.innerHTML = '<p class="muted">No se pudieron cargar tus rutas.</p>'; return; }
   const routes = data || [];
@@ -59,9 +60,9 @@ export async function mountMyRoutes(host, { supabase, userId, onUse }) {
     card.querySelector('[data-del]').onclick = () => openShredder({
       name: r.name, points: r.points,
       onCommit: async () => { // se borra de verdad cuando acaba el tiempo de "Deshacer"
-        const { error: er } = await supabase.from('club_routes').delete().eq('id', r.id).eq('user_id', userId);
+        const { error: er } = await deleteMyRoute(r.id, userId);
         if (er) { notify(er.message); return; }
-        notify('Ruta eliminada.', 'success'); if (host.isConnected) mountMyRoutes(host, { supabase, userId, onUse });
+        notify('Ruta eliminada.', 'success'); if (host.isConnected) mountMyRoutes(host, { userId, onUse });
       },
     });
   });

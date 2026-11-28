@@ -1,12 +1,13 @@
 // Administración → Retos.
-import { supabase, $, esc } from '../../../supabase.js';
 import { fold, modal } from '../shared.js';
 import { closeButton, notify, confirmDialog } from '../../core/common.js';
-import { routeSummary, openRoutePicker } from '../../features/running/route-picker.js';
+import { routeSummary, openRoutePicker } from '../../ui/route-picker.js';
 import { me } from '../state.js';
+import { $, esc } from '../../core/dom.js';
+import { createChallenge, deleteChallenge, listChallenges, updateChallenge } from '../data.js';
 
 export async function retos() {
-  const { data: rows = [], error } = await supabase.from('club_challenges').select('*').order('starts_on', { ascending: false });
+  const { data: rows = [], error } = await listChallenges();
   const body = $('#body');
   if (error) { body.innerHTML = `<h1>Retos del club</h1><div class="card warn">No se pudieron cargar. Aplica la migración 0015 cuando esté lista: ${esc(error.message)}</div>`; return; }
   const disciplineLabel = { running: 'Running', cycling: 'Ciclismo', swimming: 'Natación', plyo: 'Pliometría', training: 'Entrenamiento' };
@@ -43,7 +44,7 @@ export async function retos() {
       const payload = { title: String(data.get('title')).trim(), description: String(data.get('description') || '').trim() || null, discipline, metric, goal_value: Number(data.get('goal_value')), starts_on: start, ends_on: end };
       if (routeObj || row?.route) payload.route = routeObj;
       { const r = String(data.get('reward_logros') || '').trim(), bd = String(data.get('badge') || '').trim(); if (r !== '') payload.reward_logros = Number(r); if (bd || row?.badge) payload.badge = bd || null; }
-      const result = id ? await supabase.from('club_challenges').update(payload).eq('id', id) : await supabase.from('club_challenges').insert({ ...payload, created_by: me.id });
+      const result = id ? await updateChallenge(payload, id) : await createChallenge(me.id, payload);
       button.disabled = false; if (result.error) { msg.textContent = `No se guardó el reto: ${result.error.message}`; return; }
       notify(id ? 'Reto actualizado.' : 'Reto creado.', 'success'); m.remove(); retos();
     };
@@ -53,7 +54,7 @@ export async function retos() {
   body.querySelectorAll('[data-edit-challenge]').forEach((button) => (button.onclick = () => { const row = rows.find((item) => item.id === button.dataset.editChallenge); if (row) openForm(row); }));
   body.querySelectorAll('[data-delete-challenge]').forEach((button) => (button.onclick = async () => {
     if (!(await confirmDialog('¿Eliminar el reto? También se borrará la participación asociada.', 'Eliminar reto'))) return;
-    const { error: deleteError } = await supabase.from('club_challenges').delete().eq('id', button.dataset.deleteChallenge);
+    const { error: deleteError } = await deleteChallenge(button.dataset.deleteChallenge);
     if (deleteError) notify(deleteError.message); else { notify('Reto eliminado.', 'success'); retos(); }
   }));
 }

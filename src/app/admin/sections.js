@@ -1,7 +1,6 @@
 // Secciones del panel: orden, nombre e icono del menú. Una sección nueva = una entrada aquí
 // y su pantalla en PAGES (admin.js).
 
-
 export const TABS = [
   ['pagos', 'Pagos', '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h3"/></svg>'],
   ['clientes', 'Clientes', '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 5.5a3.5 3.5 0 0 1 0 6.8M17 14a5.5 5.5 0 0 1 4.5 5.5"/></svg>'],

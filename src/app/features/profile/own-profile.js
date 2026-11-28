@@ -1,27 +1,35 @@
-// Mi perfil, edición, mis datos y ajustes.
-import { supabase, esc, $ } from '../../../supabase.js';
 import { ctx } from '../../shell/state.js';
-import { avatarSrc, avatarImg, openPhotoViewer, initialsOf } from './avatar.js';
-import { computeLogros, logrosPoints, logrosMarkup } from '../club/share.js';
-import { rankFor, openRankInfo } from './ranks.js';
-import { reportProgress, mountBestFriends } from './social.js';
+// Mi perfil, edición, mis datos y ajustes.
+import { initialsOf, avatarImg, openPhotoViewer } from '../../ui/avatar.js';
+import { openRankInfo } from './ranks.js';
+import { mountBestFriends } from './social.js';
 import { TAB_ICONS, mountProgress, mountMediaGrid, mountMediaManager, mountPrivacy } from './profile-ui.js';
 import { notify } from '../../core/common.js';
-import { renderNotifications } from '../notifications/notifications.js';
-import { renderMembership } from '../membership/membership.js';
 import { decorateBackButton } from '../../ui/back-button.js';
 import { applyTheme } from './theme.js';
+import { openScreen } from '../../core/router.js';
+import { avatarSrc } from '../../core/avatar.js';
+import { computeLogros, logrosPoints, logrosMarkup } from '../../core/logros.js';
+import { rankFor } from '../../core/ranks.js';
+import { reportProgress } from '../../core/progress.js';
+import { esc, $ } from '../../core/dom.js';
+import { signOut, updateUser } from '../../core/session/data.js';
+import { profileById, updateMyAccount, updateProfile, usernameAvailable } from '../../core/profile/data.js';
+import { uploadPhoto } from '../../core/media/data.js';
+import { friendshipStatuses, myPosts, profileActivities, profileWorkouts, setMyUsername } from './data.js';
+import { unreadEventCount, unreadUserCount } from '../../core/notifications/data.js';
+import { challengeLogros, sharedActivityCount } from '../../core/progress/data.js';
 
 export async function renderProfile(v) {
   const [{ data: activities = [] }, { data: workouts = [] }, { data: friendships = [] }, sharedRes, challengeRes, notifCountRes, evCountRes, postsRes] = await Promise.all([
-    supabase.from('activities').select('discipline,distance_km,duration_min,performed_on').order('performed_on', { ascending: false }).limit(400),
-    supabase.from('workouts').select('kind,performed_on,duration_min').order('performed_on', { ascending: false }).limit(300),
-    supabase.from('friendships').select('id,status,requester,addressee').or(`requester.eq.${ctx.user.id},addressee.eq.${ctx.user.id}`),
-    supabase.from('shared_activities').select('id',{count:'exact',head:true}).eq('user_id',ctx.user.id),
-    supabase.rpc('my_challenge_logros'),
-    supabase.from('user_notifications').select('id',{count:'exact',head:true}).eq('is_read',false),
-    supabase.from('event_notifications').select('id',{count:'exact',head:true}).eq('user_id',ctx.user.id).eq('is_read',false),
-    supabase.from('profile_posts').select('*').eq('user_id',ctx.user.id).order('created_at',{ascending:false}).limit(150),
+    profileActivities(),
+    profileWorkouts(),
+    friendshipStatuses(ctx.user.id),
+    sharedActivityCount(ctx.user.id),
+    challengeLogros(),
+    unreadUserCount(),
+    unreadEventCount(ctx.user.id),
+    myPosts(ctx.user.id),
   ]);
   const sharedCount = sharedRes?.count || 0;
   const challengeRows = (challengeRes?.data || []);
@@ -56,9 +64,9 @@ export async function renderProfile(v) {
   }
   $('#avatar-view',v).onclick=()=>avatarUrl?openPhotoViewer(avatarUrl,ctx.profile?.full_name||''):notify('Aún no tienes foto. Súbela en Editar perfil.','info');
   $('#settings-open',v).onclick=e=>{const button=e.currentTarget;button.classList.add('is-opening');button.disabled=true;setTimeout(()=>renderProfileSettings(v),320);};
-  $('#notifications-open',v).onclick=()=>renderNotifications(v);
+  $('#notifications-open',v).onclick=()=>openScreen('notifications', v);
   v.querySelectorAll('[data-media]').forEach(b=>b.onclick=()=>{localStorage.setItem(mediaKey,b.dataset.media);renderProfile(v);});
-  $('#membership-open',v).onclick=()=>renderMembership(v);
+  $('#membership-open',v).onclick=()=>openScreen('membership', v);
   $('#rank-open',v).onclick=()=>openRankInfo(myRank,accountPts,challengeExtra.points);
   $('#edit-profile',v).onclick=()=>renderEditProfile(v,avatarUrl,initials);
 }
@@ -81,18 +89,18 @@ function renderEditProfile(v, avatarUrl, initials) {
     const uname=$('#profile-username',v).value.trim().toLowerCase();let newUser=null;
     if(uname&&uname!==(ctx.profile?.username||'').toLowerCase()){
       if(!/^[a-z0-9_.-]{3,24}$/.test(uname)){msg.textContent='El usuario debe tener de 3 a 24 caracteres: letras, números, punto, guion o guion bajo.';btn.disabled=false;return;}
-      const {data:free,error:ue}=await supabase.rpc('username_available',{p_username:uname});
+      const {data:free,error:ue}=await usernameAvailable(uname);
       if(ue){msg.textContent='No se pudo comprobar el usuario: '+ue.message;btn.disabled=false;return;}
       if(free===false){msg.textContent='Ese nombre de usuario ya existe. Elige otro.';btn.disabled=false;return;}
-      const {error:se}=await supabase.rpc('set_my_username',{p_username:uname});
+      const {error:se}=await setMyUsername(uname);
       if(se){msg.textContent=/Could not find|does not exist|schema/i.test(se.message)?'Aplica la migración 0030 para cambiar el usuario.':se.message;btn.disabled=false;return;}
       newUser=uname;
     }
     if(file){if(!/^image\/(jpeg|png|webp)$/.test(file.type)){msg.textContent='Usa una imagen JPG, PNG o WebP.';btn.disabled=false;return;}if(file.size>8*1024*1024){msg.textContent='La foto debe pesar menos de 8 MB.';btn.disabled=false;return;}
-      const path=`${ctx.user.id}/avatar-${Date.now()}.${file.name.split('.').pop().toLowerCase().replace(/[^a-z0-9]/g,'')||'jpg'}`;const up=await supabase.storage.from('profile-media').upload(path,file,{contentType:file.type});if(up.error){msg.textContent=up.error.message;btn.disabled=false;return;}patch.avatar_path=path;}
-    const {error}=await supabase.from('profiles').update(patch).eq('id',ctx.user.id);if(error){msg.textContent=error.message;btn.disabled=false;return;}Object.assign(ctx.profile,patch);if(newUser)ctx.profile.username=newUser;notify('Perfil actualizado.','success');renderProfile(v);};
+      const path=`${ctx.user.id}/avatar-${Date.now()}.${file.name.split('.').pop().toLowerCase().replace(/[^a-z0-9]/g,'')||'jpg'}`;const up=await uploadPhoto(path, file);if(up.error){msg.textContent=up.error.message;btn.disabled=false;return;}patch.avatar_path=path;}
+    const {error}=await updateProfile(ctx.user.id, patch);if(error){msg.textContent=error.message;btn.disabled=false;return;}Object.assign(ctx.profile,patch);if(newUser)ctx.profile.username=newUser;notify('Perfil actualizado.','success');renderProfile(v);};
   let unTimer=null;const unInput=$('#profile-username',v),unNote=$('#username-note',v);
-  unInput.oninput=()=>{clearTimeout(unTimer);const val=unInput.value.trim().toLowerCase();if(!val||val===(ctx.profile?.username||'').toLowerCase()){unNote.textContent='Único en el club. Letras, números, punto, guion y guion bajo.';return;}if(!/^[a-z0-9_.-]{3,24}$/.test(val)){unNote.textContent='De 3 a 24 caracteres: letras, números, punto, guion o guion bajo.';return;}unNote.textContent='Comprobando…';unTimer=setTimeout(async()=>{const {data:free}=await supabase.rpc('username_available',{p_username:val});if(unInput.value.trim().toLowerCase()!==val)return;unNote.textContent=free===false?'Ese nombre de usuario ya existe.':'Disponible.';},350);};
+  unInput.oninput=()=>{clearTimeout(unTimer);const val=unInput.value.trim().toLowerCase();if(!val||val===(ctx.profile?.username||'').toLowerCase()){unNote.textContent='Único en el club. Letras, números, punto, guion y guion bajo.';return;}if(!/^[a-z0-9_.-]{3,24}$/.test(val)){unNote.textContent='De 3 a 24 caracteres: letras, números, punto, guion o guion bajo.';return;}unNote.textContent='Comprobando…';unTimer=setTimeout(async()=>{const {data:free}=await usernameAvailable(val);if(unInput.value.trim().toLowerCase()!==val)return;unNote.textContent=free===false?'Ese nombre de usuario ya existe.':'Disponible.';},350);};
 }
 
 function renderMyData(v) {
@@ -103,15 +111,15 @@ function renderMyData(v) {
   $('#account-data-form',v).onsubmit=async e=>{
     e.preventDefault();const msg=$('#ad-msg',v);const button=$('#account-data-form button',v);button.disabled=true;msg.className='msg';msg.textContent='Guardando…';
     const row={p_full_name:$('#ad-name',v).value,p_username:$('#ad-user',v).value,p_carnet_number:$('#ad-carnet',v).value,p_recovery_phone:$('#ad-phone',v).value,p_contact_email:$('#ad-mail',v).value};
-    const {error}=await supabase.rpc('update_my_account',row);
+    const {error}=await updateMyAccount(row);
     button.disabled=false;
     if(error){msg.textContent=/profiles_username_unique|duplicate key/i.test(error.message)?'Ese nombre de usuario ya existe. Elige otro.':error.message;return;}
-    const {data:fresh}=await supabase.from('profiles').select('*').eq('id',ctx.user.id).single();if(fresh)ctx.profile=fresh;
+    const {data:fresh}=await profileById(ctx.user.id);if(fresh)ctx.profile=fresh;
     msg.className='msg ok';msg.textContent='Datos guardados.';
   };
   $('#account-pass-form',v).onsubmit=async e=>{
     e.preventDefault();const msg=$('#ap-msg',v);const button=$('#account-pass-form button',v);button.disabled=true;msg.className='msg';
-    const {error}=await supabase.auth.updateUser({password:$('#ap-new',v).value});
+    const {error}=await updateUser({password:$('#ap-new',v).value});
     button.disabled=false;
     if(error){msg.textContent=error.message;return;}
     $('#ap-new',v).value='';msg.className='msg ok';msg.textContent='Contraseña actualizada.';
@@ -129,5 +137,5 @@ function renderProfileSettings(v) {
   const dataButton=document.createElement('button');dataButton.type='button';dataButton.id='settings-my-data';dataButton.className='btn ghost settings-my-data';dataButton.textContent='Mis datos';
   $('h1',v).insertAdjacentElement('afterend',dataButton);
   dataButton.onclick=()=>renderMyData(v);
-  $('#settings-logout',v).onclick=async()=>{if(window.confirm('¿Seguro que quieres cerrar sesión?')) await supabase.auth.signOut();};
+  $('#settings-logout',v).onclick=async()=>{if(window.confirm('¿Seguro que quieres cerrar sesión?')) await signOut();};
 }

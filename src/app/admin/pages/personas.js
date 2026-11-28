@@ -1,9 +1,11 @@
 // Administración → Clientes y Socios.
-import { esc, supabase, $ } from '../../../supabase.js';
 import { STATUS, isOwner, sw, fold, modal } from '../shared.js';
 import { fmt, notify, confirmDialog, closeButton, DISC, RUN_TYPE, paceStr } from '../../core/common.js';
 import { signedProofs, payCard, bindPayCards } from './pagos.js';
 import { me } from '../state.js';
+import { esc, $ } from '../../core/dom.js';
+import { deleteActivity, deleteUser, deleteWorkout, listUserFiles, memberOverview, removeFiles, saveUserModule, setAccess, setRole as dbSetRole, setStaffPermissions, userActivities, userMemberships, userWorkouts } from '../data.js';
+import { appModules, userModules } from '../../core/settings/data.js';
 
 /* ------------------------- Clientes, socios y fichas ------------------------- */
 const PERMS = [['pagos', 'Pagos'], ['clientes', 'Clientes'], ['modulos', 'Módulos y apariencia'], ['ejercicios', 'Ejercicios'], ['eventos', 'Eventos'], ['retos', 'Retos']];
@@ -15,7 +17,7 @@ const MIGRATION_HINT = '¿Aplicaste la migración 0031?';
 const clientCard = (u) => `<details class="card adm-fold cl-acc" data-q="${esc(((u.full_name || '') + ' ' + (u.username || '') + ' ' + (u.email || '')).toLowerCase())}"><summary><b>${esc(u.full_name)}</b><small>${u.username ? '@' + esc(u.username) + ' · ' : ''}${u.membership ? STATUS[u.membership] : 'Sin pago'}${u.access_override ? ' · Acceso sin pago' : ''}</small></summary><div class="adm-fold__body"><span class="muted">${esc(u.email)}</span><span>${fmt(u.total_km)} km · ${u.plyo_sessions} sesiones · Última actividad: ${u.last_activity || '—'}</span>${u.access_override ? `<span><b>Acceso sin pago${u.access_until ? ' hasta ' + u.access_until : ''}</b></span>` : ''}<button class="btn sm" data-d="${u.id}">Editar perfil</button></div></details>`;
 
 export async function clientes() {
-  const { data = [], error } = await supabase.rpc('admin_member_overview');
+  const { data = [], error } = await memberOverview();
   if (error) { $('#body').innerHTML = `<p class="msg">${esc(error.message)}<br>${MIGRATION_HINT}</p>`; return; }
   const list = data.filter((u) => u.role === 'member');
   const FILTERS = [['', 'Todos', () => true], ['approved', 'Pagaron', (u) => u.membership === 'approved'], ['pending', 'Por aprobar', (u) => u.membership === 'pending'], ['none', 'Sin pago', (u) => !u.membership || u.membership === 'rejected'], ['free', 'Acceso sin pago', (u) => !!u.access_override]];
@@ -39,7 +41,7 @@ export async function clientes() {
 
 export async function socios() {
   if (!isOwner()) { $('#body').innerHTML = '<p class="card muted">Solo el administrador puede gestionar a los socios.</p>'; return; }
-  const { data = [], error } = await supabase.rpc('admin_member_overview');
+  const { data = [], error } = await memberOverview();
   if (error) { $('#body').innerHTML = `<p class="msg">${esc(error.message)}<br>${MIGRATION_HINT}</p>`; return; }
   const staff = data.filter((u) => u.role !== 'member');
   $('#body').innerHTML = `
@@ -48,23 +50,23 @@ export async function socios() {
   $('#body').querySelectorAll('[data-perm]').forEach((input) => (input.onchange = async () => {
     const card = input.closest('[data-uid]'), perms = {};
     card.querySelectorAll('[data-perm]').forEach((i) => { perms[i.dataset.perm] = i.checked; });
-    const { error: er } = await supabase.rpc('admin_set_permissions', { target: card.dataset.uid, perms });
+    const { error: er } = await setStaffPermissions(card.dataset.uid, perms);
     if (er) { input.checked = !input.checked; notify(er.message); } else notify('Permisos actualizados.', 'success');
   }));
   $('#body').querySelectorAll('[data-demote]').forEach((b) => (b.onclick = async () => {
     if (!(await confirmDialog('¿Bajar a este socio a cliente? Perderá sus permisos del panel.', 'Bajar a cliente'))) return;
-    const { error: er } = await supabase.rpc('admin_set_role', { target: b.dataset.demote, new_role: 'member' });
+    const { error: er } = await dbSetRole(b.dataset.demote, 'member');
     if (er) notify(er.message); else socios();
   }));
 }
 
 async function detalle(u) {
   const [{ data: acts = [] }, { data: ws = [] }, { data: moduleRows, error: moduleError }, { data: mems = [] }, { data: globalRows = [] }] = await Promise.all([
-    supabase.from('activities').select('*').eq('user_id', u.id).order('performed_on', { ascending: false }).limit(100),
-    supabase.from('workouts').select('*, workout_sets(id)').eq('user_id', u.id).order('performed_on', { ascending: false }).limit(100),
-    supabase.from('profile_modules').select('module_key, enabled').eq('user_id', u.id),
-    supabase.from('memberships').select('*').eq('user_id', u.id).order('period', { ascending: false }).order('created_at', { ascending: false }),
-    supabase.from('app_modules').select('module_key, enabled'),
+    userActivities(u.id),
+    userWorkouts(u.id),
+    userModules(u.id),
+    userMemberships(u.id),
+    appModules(),
   ]);
   const globalOn = Object.fromEntries(globalRows.map((r) => [r.module_key, r.enabled]));
   const proofUrls = await signedProofs(mems);
@@ -87,28 +89,28 @@ async function detalle(u) {
   const refresh = () => { m.remove(); (location.hash === '#socios' ? socios : clientes)(); };
   bindPayCards(m, mems, proofUrls, () => { m.remove(); detalle(u); });
   $('#acc-save', m).onclick = async () => {
-    const { error } = await supabase.rpc('admin_set_access', { target: u.id, p_override: $('#acc-on', m).checked, p_until: $('#acc-until', m).value || null });
+    const { error } = await setAccess(u.id, $('#acc-on', m).checked, $('#acc-until', m).value || null);
     if (error) notify(error.message + ' ' + MIGRATION_HINT); else { u.access_override = $('#acc-on', m).checked; u.access_until = $('#acc-until', m).value || null; notify('Acceso actualizado.', 'success'); }
   };
-  m.querySelectorAll('[data-da]').forEach((b) => (b.onclick = async () => { if (!(await confirmDialog('¿Borrar esta actividad?', 'Borrar actividad'))) return; const { error } = await supabase.from('activities').delete().eq('id', b.dataset.da); if (error) notify(error.message); else { m.remove(); detalle(u); } }));
-  m.querySelectorAll('[data-dw]').forEach((b) => (b.onclick = async () => { if (!(await confirmDialog('¿Borrar esta sesión?', 'Borrar sesión'))) return; const { error } = await supabase.from('workouts').delete().eq('id', b.dataset.dw); if (error) notify(error.message); else { m.remove(); detalle(u); } }));
+  m.querySelectorAll('[data-da]').forEach((b) => (b.onclick = async () => { if (!(await confirmDialog('¿Borrar esta actividad?', 'Borrar actividad'))) return; const { error } = await deleteActivity(b.dataset.da); if (error) notify(error.message); else { m.remove(); detalle(u); } }));
+  m.querySelectorAll('[data-dw]').forEach((b) => (b.onclick = async () => { if (!(await confirmDialog('¿Borrar esta sesión?', 'Borrar sesión'))) return; const { error } = await deleteWorkout(b.dataset.dw); if (error) notify(error.message); else { m.remove(); detalle(u); } }));
   m.querySelectorAll('[data-module]').forEach((input) => (input.onchange = async () => {
-    const key = input.dataset.module; const { error } = await supabase.from('profile_modules').upsert({ user_id: u.id, module_key: key, enabled: input.checked, updated_by: me.id, updated_at: new Date().toISOString() }, { onConflict: 'user_id,module_key' });
+    const key = input.dataset.module; const { error } = await saveUserModule(u.id, key, input.checked, me.id);
     if (error) { input.checked = !input.checked; notify(`No se pudo actualizar el módulo: ${error.message}`); }
     else notify(`Módulo ${input.checked ? 'activado' : 'oculto'} para ${u.full_name}`, 'success');
   }));
-  const setRole = (id, next, text, ok) => { const b = $(id, m); if (b) b.onclick = async () => { if (!(await confirmDialog(text, ok))) return; const { error } = await supabase.rpc('admin_set_role', { target: u.id, new_role: next }); if (error) notify(error.message + ' ' + MIGRATION_HINT); else { notify(next === 'socio' ? 'Ahora es socio. Configura sus permisos en la sección Socios.' : 'Ahora es cliente.', 'success'); refresh(); } }; };
+  const setRole = (id, next, text, ok) => { const b = $(id, m); if (b) b.onclick = async () => { if (!(await confirmDialog(text, ok))) return; const { error } = await dbSetRole(u.id, next); if (error) notify(error.message + ' ' + MIGRATION_HINT); else { notify(next === 'socio' ? 'Ahora es socio. Configura sus permisos en la sección Socios.' : 'Ahora es cliente.', 'success'); refresh(); } }; };
   setRole('#promote', 'socio', `¿Subir a ${u.full_name} de cliente a socio?`, 'Subir a socio');
   setRole('#demote', 'member', `¿Bajar a ${u.full_name} a cliente?`, 'Bajar a cliente');
   const rm = $('#rmuser', m); if (rm) rm.onclick = async () => {
     if (!(await confirmDialog(`Se borrará la cuenta de ${u.full_name} y todos sus datos.`, 'Eliminar cuenta'))) return;
     const gone = [];
     for (const bucket of ['receipts', 'profile-media']) {
-      const { data: files } = await supabase.storage.from(bucket).list(u.id, { limit: 1000 });
+      const { data: files } = await listUserFiles(u.id, bucket);
       const paths = (files || []).map((f) => `${u.id}/${f.name}`);
-      if (paths.length) { const { error: rmError } = await supabase.storage.from(bucket).remove(paths); if (rmError) gone.push(rmError.message); }
+      if (paths.length) { const { error: rmError } = await removeFiles(bucket, paths); if (rmError) gone.push(rmError.message); }
     }
-    const { error } = await supabase.rpc('admin_delete_user', { target: u.id });
+    const { error } = await deleteUser(u.id);
     if (error) notify(error.message); else { notify(gone.length ? 'Cuenta borrada; algunos archivos no se pudieron borrar: ' + gone[0] : 'Cuenta y datos eliminados.', gone.length ? undefined : 'success'); refresh(); }
   };
 }

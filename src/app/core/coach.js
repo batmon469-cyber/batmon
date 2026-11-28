@@ -1,6 +1,6 @@
 // Motor de planes de entrenamiento (sin interfaz): Running y Pliometría.
 // Los métodos se basan en principios con respaldo científico (ver SCIENCE más abajo).
-import { supabase } from '../../../supabase.js';
+import { athleteProfileRow, runPlanRow, saveAthleteRow, saveRunPlanRow } from './coach/data.js';
 
 export const DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 export const isoDay = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -25,22 +25,21 @@ export const SCIENCE = {
     'Si hay dolor articular previo, el plan usa ejercicios de bajo impacto; consulta a un profesional de salud antes de empezar.',
   ],
 };
-
 /* ---------- Acceso a datos ---------- */
 export async function loadAthlete(userId) {
-  const { data } = await supabase.from('athlete_profiles').select('data').eq('user_id', userId).maybeSingle();
+  const { data } = await athleteProfileRow(userId);
   return data?.data || {};
 }
 export async function saveAthlete(userId, data) {
-  const { error } = await supabase.from('athlete_profiles').upsert({ user_id: userId, data, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+  const { error } = await saveAthleteRow(userId, data);
   return error;
 }
 export async function loadRunPlan(userId) {
-  const { data } = await supabase.from('run_plans').select('plan').eq('user_id', userId).maybeSingle();
+  const { data } = await runPlanRow(userId);
   return data?.plan || null;
 }
 export async function saveRunPlan(userId, plan) {
-  const { error } = await supabase.from('run_plans').upsert({ user_id: userId, plan, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+  const { error } = await saveRunPlanRow(userId, plan);
   return error;
 }
 
@@ -50,7 +49,6 @@ export const bmi = (kg, cm) => (kg && cm ? Number(kg) / ((Number(cm) / 100) ** 2
 export const hasHealthFlag = (a) => (a?.health?.q || []).some(Boolean);
 export const jointFlag = (a) => !!(a?.health?.q || [])[3] || /rodilla|tobillo|cadera|espalda|lesi/i.test(a?.health?.injuries || '');
 export const sharedDataComplete = (a) => !!(a?.age && a?.weight_kg && a?.height_cm && a?.sex);
-
 /* ---------- Plan de Running ---------- */
 export const RUN_GOALS = {
   start: { label: 'Empezar a correr (30 min seguidos)', km: 0 },
@@ -194,7 +192,6 @@ export function runSessionOn(plan, d = new Date()) {
 }
 export const whenLabel = (w) => (w?.time ? `${w.time}` : w?.after ? `Después: ${w.after}` : '');
 export const sessionLine = (s) => (s.km ? `${s.km} km` : s.min ? `${s.min} min` : '');
-
 /* ---------- Plan de Pliometría ---------- */
 export const PLYO_GOALS = {
   vertical: { label: 'Saltar más alto (vóley, básquet…)', A: ['Salto vertical', 'Cajón y banco', 'Rebotes y reactividad', 'Core'], B: ['Salto vertical', 'Saltos horizontales', 'Lanzamientos', 'Core'] },

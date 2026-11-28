@@ -1,5 +1,5 @@
 // Estado compartido de la app: la pantalla y la sesión actual.
-import { $ } from '../../supabase.js';
+import { $ } from '../core/dom.js';
 
 export const view = $('#view');
 

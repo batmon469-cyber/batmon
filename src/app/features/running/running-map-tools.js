@@ -1,7 +1,8 @@
 // Herramientas del mapa en pantalla completa durante la carrera:
 // buscador de rutas del club, filtros, capas, brújula, "dónde estoy" y dibujo de rutas propias.
 import { closeButton } from '../../core/common.js';
-import { esc } from '../../../supabase.js';
+import { esc } from '../../core/dom.js';
+import { clubRoutes, createClubRoute, deleteClubRoute } from './data.js';
 
 const DIFFICULTY = {
   facil: { label: 'Fácil', cls: 'easy' },
@@ -66,8 +67,7 @@ export const mapToolsMarkup = () => `
   </div>
   <div class="mt-sheet" id="mt-sheet" hidden></div>
   <div class="mt-draw" id="mt-drawbar" hidden></div>`;
-
-export async function mountMapTools(root, { mapPromise, supabase, userId, userName, isAdmin, notify }) {
+export async function mountMapTools(root, { mapPromise, userId, userName, isAdmin, notify }) {
   const handle = await mapPromise;
   if (!handle || !handle.map || !handle.L) return;
   const { map, L, setBase } = handle;
@@ -131,7 +131,7 @@ export async function mountMapTools(root, { mapPromise, supabase, userId, userNa
   /* ---------- Rutas: carga, filtros y lista ---------- */
   async function loadRoutes() {
     if (state.loaded) return;
-    const { data, error } = await supabase.from('club_routes').select('*').order('created_at', { ascending: false }).limit(300);
+    const { data, error } = await clubRoutes();
     state.loaded = true;
     if (error) { state.error = /club_routes|relation|schema cache/i.test(error.message) ? 'Las rutas del club aún no están activadas (falta aplicar la migración 0020).' : `No se pudieron cargar las rutas: ${error.message}`; state.routes = []; }
     else { state.routes = data || []; state.error = ''; }
@@ -178,7 +178,7 @@ export async function mountMapTools(root, { mapPromise, supabase, userId, userNa
     const del = $('#mt-del');
     if (del) del.onclick = async () => {
       if (!window.confirm('¿Eliminar esta ruta para todos?')) return;
-      const { error } = await supabase.from('club_routes').delete().eq('id', r.id);
+      const { error } = await deleteClubRoute(r.id);
       if (error) { notify(`No se pudo eliminar: ${error.message}`); return; }
       state.routes = state.routes.filter((x) => x.id !== r.id);
       if (state.selected && state.selected.id === r.id) clearSelection();
@@ -303,7 +303,7 @@ export async function mountMapTools(root, { mapPromise, supabase, userId, userNa
         points: drawPts, shared: $d('#mt-s-shared').checked, is_official: isAdmin ? !!($d('#mt-s-official') && $d('#mt-s-official').checked) : false,
       };
       const btn = $d('#mt-s-save'); btn.disabled = true;
-      const { data, error } = await supabase.from('club_routes').insert(row).select().single();
+      const { data, error } = await createClubRoute(row);
       btn.disabled = false;
       if (error) { $d('#mt-s-msg').textContent = /club_routes|relation|schema cache/i.test(error.message) ? 'Falta aplicar la migración 0020 en Supabase.' : `No se pudo guardar: ${error.message}`; return; }
       state.routes.unshift(data); state.loaded = true;

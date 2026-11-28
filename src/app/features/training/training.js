@@ -1,7 +1,9 @@
-import { supabase, $, esc } from '../../../supabase.js';
 import { openShredder } from '../../ui/shredder.js';
-import { fmt, today, num, draft, notify, closeButton } from '../../core/common.js';
+import { draft, closeButton, num, notify, today, fmt } from '../../core/common.js';
 import { openSheet as modal } from '../../ui/sheet.js';
+import { esc, $ } from '../../core/dom.js';
+import { createTrainingWorkout, createWorkoutSets, deleteWorkout, listTrainingExercises, recentTrainingWorkouts, saveTrainingPlan, trainingHistory } from './data.js';
+import { trainingPlanRow } from '../../core/plans/data.js';
 
 const DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 const FIELDS = [['reps', 'Repeticiones', 1], ['weight_kg', 'Peso (kg)', 0.5], ['duration_sec', 'Tiempo (s)', 5], ['rest_sec', 'Descanso (s)', 5]];
@@ -11,13 +13,12 @@ const label = (e) => esc(e?.name_es || e?.name || 'Ejercicio');
 const blankSet = () => ({ reps: '', weight_kg: '', duration_sec: '', rest_sec: '60' });
 const draftKey = () => `batmon_training_draft_${ownerKey}`;
 
-
 export async function renderTraining(view, ctx) {
   if (!ctx.modules?.training) { view.innerHTML = '<h1>Entrenamiento</h1><p class="card muted">Este módulo está desactivado para tu cuenta. Consulta con el administrador del club.</p>'; return; }
   ownerKey = ctx.user.id;
   const [{ data: catalog = [], error: exError }, { data: planRow, error: planError }] = await Promise.all([
-    supabase.from('exercises').select('*').eq('category', 'training').eq('is_active', true).order('name_es'),
-    supabase.from('training_plans').select('plan').eq('user_id', ctx.user.id).maybeSingle(),
+    listTrainingExercises(),
+    trainingPlanRow(ctx.user.id),
   ]);
   if (exError || planError) {
     view.innerHTML = `<h1>Entrenamiento</h1><div class="card warn">No se pudo cargar el módulo. El administrador debe aplicar la migración 0003 y agregar el catálogo de ejercicios.<p class="msg">${esc(exError?.message || planError?.message || '')}</p></div>`; return;
@@ -74,7 +75,7 @@ function editPlanDay(day, view, ctx) {
 }
 
 async function savePlan(view, ctx, dialog) {
-  const { error } = await supabase.from('training_plans').upsert({ user_id: ctx.user.id, plan: currentPlan, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+  const { error } = await saveTrainingPlan(ctx.user.id, currentPlan);
   if (error) { notify(`No se pudo guardar el plan: ${error.message}`); return; }
   dialog.remove(); notify('Plan semanal guardado', 'success'); renderTraining(view, ctx);
 }
@@ -91,7 +92,7 @@ function renderSessionStart(box, view, ctx) {
 
 async function startSession(box, view, ctx, dayName) {
   const planItems = currentPlan[dayName] || [];
-  const { data: last = [] } = await supabase.from('workouts').select('id, performed_on, workout_sets(*)').eq('kind', 'training').order('performed_on', { ascending: false }).limit(40);
+  const { data: last = [] } = await recentTrainingWorkouts();
   const entries = planItems.map((p) => {
     const oldSets = last.flatMap((w) => w.workout_sets.filter((s) => s.exercise_id === p.exercise_id).map((s) => ({ ...s, date: w.performed_on })));
     const sets = Array.from({ length: p.sets || 3 }, (_, index) => {
@@ -159,23 +160,23 @@ async function saveWorkout(box, view, ctx) {
   const msg = $('#training-msg', box); const completed = W.items.map((item, position) => ({ ...item, position, sets: item.sets.filter((s) => num(s.reps) > 0 || num(s.weight_kg) > 0 || num(s.duration_sec) > 0) })).filter((i) => i.sets.length);
   if (!completed.length) { msg.textContent = 'Registra al menos una serie con repeticiones, peso o tiempo.'; return; }
   const button = $('#save-training', box); button.disabled = true;
-  const { data: workout, error } = await supabase.from('workouts').insert({ kind: 'training', performed_on: W.date, duration_min: num(W.duration), rpe: num(W.rpe), notes: W.notes.trim() || null }).select('id').single();
+  const { data: workout, error } = await createTrainingWorkout(W);
   if (error) { msg.textContent = `No se pudo guardar: ${error.message}`; button.disabled = false; return; }
   const rows = completed.flatMap((item) => item.sets.map((set, index) => ({ workout_id: workout.id, exercise_id: item.exercise_id, position: item.position, set_no: index + 1, reps: num(set.reps), weight_kg: num(set.weight_kg), duration_sec: num(set.duration_sec), rest_sec: num(set.rest_sec) })));
-  const { error: setError } = await supabase.from('workout_sets').insert(rows);
-  if (setError) { await supabase.from('workouts').delete().eq('id', workout.id); msg.textContent = `No se pudieron guardar las series: ${setError.message}`; button.disabled = false; return; }
+  const { error: setError } = await createWorkoutSets(rows);
+  if (setError) { await deleteWorkout(workout.id); msg.textContent = `No se pudieron guardar las series: ${setError.message}`; button.disabled = false; return; }
   draft.del(draftKey()); W = null; state = 'history'; notify('Entrenamiento guardado', 'success'); renderTraining(view, ctx);
 }
 
 async function renderHistory(box, view, ctx) {
-  const { data: sessions = [], error } = await supabase.from('workouts').select('id, performed_on, duration_min, rpe, notes, workout_sets(*, exercises(name,name_es))').eq('kind', 'training').order('performed_on', { ascending: false }).limit(60);
+  const { data: sessions = [], error } = await trainingHistory();
   if (error) { box.innerHTML = `<p class="msg">${esc(error.message)}</p>`; return; }
   const setCount = sessions.reduce((sum, s) => sum + s.workout_sets.length, 0);
   const volume = sessions.reduce((sum, s) => sum + s.workout_sets.reduce((n, x) => n + (Number(x.weight_kg) || 0) * (Number(x.reps) || 0), 0), 0);
   box.innerHTML = `<div class="grid"><div class="card stat"><b>${sessions.length}</b><span>Sesiones</span></div><div class="card stat"><b>${setCount}</b><span>Series</span></div><div class="card stat"><b>${fmt(volume, 0)} kg</b><span>Volumen registrado</span></div></div>
     <h2>Sesiones guardadas</h2>${sessions.length ? `<div class="activity-list">${sessions.map((s) => `<details class="card training-history"><summary><b>${s.performed_on}</b> · ${s.workout_sets.length} series${s.duration_min ? ` · ${fmt(s.duration_min, 0)} min` : ''}${s.rpe ? ` · RPE ${s.rpe}` : ''}</summary><div class="history-exercises">${groupSets(s.workout_sets).map((group) => `<div class="history-exercise"><b>${label(group.exercise)}</b><span>${group.sets.map((x) => `${x.reps ? `${x.reps} reps` : ''}${x.weight_kg ? ` × ${x.weight_kg} kg` : ''}${x.duration_sec ? ` ${x.duration_sec} s` : ''}`.trim()).join(' · ')}</span></div>`).join('')}</div>${s.notes ? `<p class="muted">${esc(s.notes)}</p>` : ''}<button class="btn sm ghost" type="button" data-delete-session="${s.id}">Borrar sesión</button></details>`).join('')}</div>` : '<p class="card muted">Aún no hay entrenamientos registrados. Arma un plan semanal y empieza tu primera sesión.</p>'}`;
   box.querySelectorAll('[data-delete-session]').forEach((b) => (b.onclick = () => openShredder({ name: 'entrenamiento', onCommit: async () => {
-    const { error: deleteError } = await supabase.from('workouts').delete().eq('id', b.dataset.deleteSession);
+    const { error: deleteError } = await deleteWorkout(b.dataset.deleteSession);
     if (deleteError) notify(deleteError.message); else renderTraining(view, ctx);
   } })));
   void view;

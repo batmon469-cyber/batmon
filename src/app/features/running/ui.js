@@ -1,23 +1,23 @@
-import { mountRunCoach } from '../coach/coach-ui.js';
+import { mountRunCoach } from '../../ui/coach.js';
 import { openShredder } from '../../ui/shredder.js';
-import { supabase, $, esc } from '../../../supabase.js';
-
-import { fmt, today, paceStr, num, RUN_TYPE, DISC, confirmDialog, notify, closeButton } from '../../core/common.js';
+import { RUN_TYPE, paceStr, today, fmt, notify, confirmDialog, closeButton, num, DISC } from '../../core/common.js';
 import { backButton } from '../../ui/back-button.js';
-
-import { createRunningTracker, distanceBetween } from './running-tracker.js';
-import { getPlannedRoute, setPlannedRoute, findRouteMatches, matchLiveRoute, coverage, activityRoute, thumbSvg } from './route-tools.js';
-import { mountMyRoutes, saveRouteToLibrary } from './my-routes.js';
-import { openRoutePicker, routeSummary } from './route-picker.js';
+import { createRunningTracker } from './running-tracker.js';
+import { thumbSvg, getPlannedRoute, activityRoute, setPlannedRoute, matchLiveRoute, findRouteMatches, coverage } from '../../core/route-tools.js';
+import { saveRouteToLibrary, mountMyRoutes } from './my-routes.js';
+import { routeSummary, openRoutePicker } from '../../ui/route-picker.js';
 import { mapToolsMarkup, mountMapTools } from './running-map-tools.js';
-import { sessionMediaMarkup, readSessionMedia, saveSessionMedia } from '../profile/profile-ui.js';
-import { shareSectionMarkup, bindShareSection, readShare, publishShare, activityLogros } from '../club/share.js';
+import { esc, $ } from '../../core/dom.js';
+import { distanceBetween } from '../../core/geo.js';
+import { sessionMediaMarkup, saveSessionMedia, readSessionMedia } from '../../ui/session-media.js';
+import { shareSectionMarkup, bindShareSection, readShare, publishShare } from '../../ui/share-section.js';
+import { activityLogros } from '../../core/logros.js';
+import { createActivity, createActivityReturningId, createMyActivity, deleteActivity, disciplineActivities, runActivities, updateActivity } from './data.js';
+import { removeMedia, signedMediaUrl, uploadMedia } from '../../core/media/data.js';
 
 // Botón "volver a las disciplinas": vive dentro de la propia pantalla (antes lo añadía app.js al principio y cada render lo borraba).
 const BACK_HTML = backButton('Todas las disciplinas', 'id="run-back-training"', 'training-back-button');
 const bindBack = (root) => { const b = root.querySelector('#run-back-training'); if (b) b.onclick = () => { location.hash = '#training'; }; };
-
-
 
 const RUN_TYPES = Object.entries(RUN_TYPE);
 
@@ -34,8 +34,6 @@ const localDate = (timestamp) => { const d=new Date(timestamp); return `${d.getF
 const durationLabel = (sec) => `${Math.floor(sec / 3600)}:${String(Math.floor(sec % 3600 / 60)).padStart(2,'0')}:${String(Math.floor(sec % 60)).padStart(2,'0')}`;
 
 const durationOf = (activity) => Number(activity.duration_seconds) || Math.round(Number(activity.duration_min || 0) * 60);
-
-
 
 function readPreferences(userId) {
 
@@ -84,9 +82,9 @@ async function uploadRunPhotos(userId, files, existing = []) {
 
     const path = `${userId}/running/${crypto.randomUUID()}.${ext}`;
 
-    const { error } = await supabase.storage.from('profile-media').upload(path,file,{contentType:file.type,upsert:false});
+    const { error } = await uploadMedia(path, file);
 
-    if (error) { if (uploaded.length) await supabase.storage.from('profile-media').remove(uploaded); throw new Error(`No se pudieron subir las fotos: ${error.message}`); }
+    if (error) { if (uploaded.length) await removeMedia(uploaded); throw new Error(`No se pudieron subir las fotos: ${error.message}`); }
 
     uploaded.push(path);
 
@@ -129,8 +127,6 @@ function splitRuns(points) {
   return { splits, distance_m: distance, moving_sec: seconds };
 
 }
-
-
 
 async function mountMap(el, segments, { center = null, locate = null, zoomControl = false, interactive = true, ghost = null } = {}) {
 
@@ -197,8 +193,6 @@ async function mountMap(el, segments, { center = null, locate = null, zoomContro
 
 }
 
-
-
 function addPageNav(view, selected, active) {
 
   view.querySelectorAll('.tabs-pill__input').forEach((input) => {
@@ -211,13 +205,11 @@ function addPageNav(view, selected, active) {
 
 }
 
-
-
 async function renderRun(view, ctx) {
 
   const userId = ctx.user.id, tracker = createRunningTracker(userId), prefs = readPreferences(userId);
 
-  let { data: activities = [], error } = await supabase.from('activities').select('*').eq('discipline','running').order('performed_on',{ascending:false}).order('created_at',{ascending:false});
+  let { data: activities = [], error } = await runActivities();
 
   if (error) activities = [];
 
@@ -284,12 +276,9 @@ async function renderRun(view, ctx) {
 
     if (page === 'history') renderHistory(content);
 
-
     if (page === 'review') renderReview(content);
 
   };
-
-
 
   function goalSummary(){ const g=prefs.goal; if(!g) return 'Establece un objetivo'; return g.type==='distance' ? `Objetivo: ${fmt(g.value,1)} km` : `Objetivo: ${fmt(g.value,0)} min`; }
 
@@ -445,8 +434,8 @@ async function renderRun(view, ctx) {
 
       shownStatus = null;
       mapController = mountMap($('#run-map-live', box), [], { zoomControl: false, interactive: false, ghost: ghostPts() });
-      $('#run-plan-route', box).onclick = async () => { const out = await openRoutePicker({ route: planned(), title: 'Ruta de hoy (opcional)', allowRemove: true }); if (!out) return; setPlannedRoute(userId, out.route ? { ...out.route, set_at: Date.now() } : null); if (out.route) await saveRouteToLibrary(supabase, userId, out.route); renderRunScreen(box); };
-      mountMyRoutes($('#run-myroutes', box), { supabase, userId, onUse: (route) => { setPlannedRoute(userId, { ...route, set_at: Date.now() }); notify('Ruta lista para correr.', 'success'); renderRunScreen(box); } });
+      $('#run-plan-route', box).onclick = async () => { const out = await openRoutePicker({ route: planned(), title: 'Ruta de hoy (opcional)', allowRemove: true }); if (!out) return; setPlannedRoute(userId, out.route ? { ...out.route, set_at: Date.now() } : null); if (out.route) await saveRouteToLibrary(userId, out.route); renderRunScreen(box); };
+      mountMyRoutes($('#run-myroutes', box), { userId, onUse: (route) => { setPlannedRoute(userId, { ...route, set_at: Date.now() }); notify('Ruta lista para correr.', 'success'); renderRunScreen(box); } });
       const clearPlan = $('#run-plan-clear', box); if (clearPlan) clearPlan.onclick = () => { setPlannedRoute(userId, null); renderRunScreen(box); };
 
       $('#run-start', box).onclick = () => { runCountdown(() => { const ok = tracker.start(paint, (message) => { const m = $('#run-live-msg', view); if (m) m.textContent = message; }); if (ok) { page = 'run'; render(); } }); };
@@ -540,7 +529,7 @@ async function renderRun(view, ctx) {
     shownStatus = state.status;
     mapController = mountMap($('#run-map-live', box), state.segments || [], { ghost: ghostPts() });
     if (planned()) $('.run-maptools', box).classList.add('has-route'); // con ruta asignada no se dibuja otra
-    mountMapTools($('.run-maptools', box), { mapPromise: mapController, supabase, userId, userName: (ctx.profile?.full_name || ctx.user?.user_metadata?.full_name || '').trim(), isAdmin: !!ctx.isAdmin, notify });
+    mountMapTools($('.run-maptools', box), { mapPromise: mapController, userId, userName: (ctx.profile?.full_name || ctx.user?.user_metadata?.full_name || '').trim(), isAdmin: !!ctx.isAdmin, notify });
 
     const swipe = $('#run-swipe', box);
     requestAnimationFrame(() => { swipe.scrollLeft = swipe.clientWidth; });
@@ -675,7 +664,6 @@ async function renderRun(view, ctx) {
 
   function earthDistance(a,b){return distanceBetween(a,b);}
 
-
   function bindManual(form, activity){
 
     const pace=form.querySelector('.run-manual-pace'),dist=form.elements.distance_km,duration=form.elements.duration;
@@ -684,13 +672,13 @@ async function renderRun(view, ctx) {
 
     const update=()=>{const sec=parseDuration(duration.value),km=Number(dist.value);pace.textContent=km>0&&sec>0?`Ritmo medio: ${kmPace(km,sec/60)}`:'Ritmo: —';};dist.oninput=duration.oninput=update;update();
 
-    form.onsubmit=async(e)=>{e.preventDefault();const sec=parseDuration(duration.value),km=Number(dist.value),date=form.elements.performed_on.value;if(!(km>0&&sec>0)||date>today()){notify('Revisa distancia, duración y fecha.');return;}const button=form.querySelector('[type="submit"]');button.disabled=true;let photos=[];let uploaded=[];const id=form.elements.id.value,old=activities.find(a=>a.id===id);try{photos=await uploadRunPhotos(userId,form.elements.photos.files,old?.activity_photos||[]);uploaded=photos.filter(path=>!(old?.activity_photos||[]).includes(path));const row={discipline:'running',tracking_source:old?.tracking_source||'manual',performed_on:date,distance_km:old?.tracking_source==='gps'?old.distance_km:km,duration_min:old?.tracking_source==='gps'?old.duration_min:Math.max(.1,Number((sec/60).toFixed(1))),duration_seconds:old?.tracking_source==='gps'?old.duration_seconds||Math.round(old.duration_min*60):sec,started_at:old?.started_at||null,moving_time_sec:old?.moving_time_sec??null,activity_name:form.elements.activity_name.value.trim()||'Running',run_type:form.elements.run_type.value||null,elevation_m:num(form.elements.elevation_m.value),rpe:num(form.elements.rpe.value),surface:form.elements.surface.value||null,notes:form.elements.notes.value.trim()||null,route_points:old?.tracking_source==='gps'?old.route_points:[],route_segments:old?.tracking_source==='gps'?old.route_segments:[],split_data:old?.tracking_source==='gps'?old.split_data:[],activity_photos:photos};const response=id?await supabase.from('activities').update(row).eq('id',id).eq('user_id',userId):await supabase.from('activities').insert(row);if(response.error)throw new Error(response.error.message);}catch(saveError){if(uploaded.length)await supabase.storage.from('profile-media').remove(uploaded);button.disabled=false;let msg=form.querySelector('.msg');if(!msg){msg=document.createElement('p');msg.className='msg';form.append(msg);}msg.textContent=`No se guardó: ${saveError.message}`;return;}form.closest('dialog')?.close();notify(id?'Actividad actualizada.':'Carrera guardada.','success');await refreshActivities();page='history';render();};
+    form.onsubmit=async(e)=>{e.preventDefault();const sec=parseDuration(duration.value),km=Number(dist.value),date=form.elements.performed_on.value;if(!(km>0&&sec>0)||date>today()){notify('Revisa distancia, duración y fecha.');return;}const button=form.querySelector('[type="submit"]');button.disabled=true;let photos=[];let uploaded=[];const id=form.elements.id.value,old=activities.find(a=>a.id===id);try{photos=await uploadRunPhotos(userId,form.elements.photos.files,old?.activity_photos||[]);uploaded=photos.filter(path=>!(old?.activity_photos||[]).includes(path));const row={discipline:'running',tracking_source:old?.tracking_source||'manual',performed_on:date,distance_km:old?.tracking_source==='gps'?old.distance_km:km,duration_min:old?.tracking_source==='gps'?old.duration_min:Math.max(.1,Number((sec/60).toFixed(1))),duration_seconds:old?.tracking_source==='gps'?old.duration_seconds||Math.round(old.duration_min*60):sec,started_at:old?.started_at||null,moving_time_sec:old?.moving_time_sec??null,activity_name:form.elements.activity_name.value.trim()||'Running',run_type:form.elements.run_type.value||null,elevation_m:num(form.elements.elevation_m.value),rpe:num(form.elements.rpe.value),surface:form.elements.surface.value||null,notes:form.elements.notes.value.trim()||null,route_points:old?.tracking_source==='gps'?old.route_points:[],route_segments:old?.tracking_source==='gps'?old.route_segments:[],split_data:old?.tracking_source==='gps'?old.split_data:[],activity_photos:photos};const response=id?await updateActivity(row, id, userId):await createActivity(row);if(response.error)throw new Error(response.error.message);}catch(saveError){if(uploaded.length)await removeMedia(uploaded);button.disabled=false;let msg=form.querySelector('.msg');if(!msg){msg=document.createElement('p');msg.className='msg';form.append(msg);}msg.textContent=`No se guardó: ${saveError.message}`;return;}form.closest('dialog')?.close();notify(id?'Actividad actualizada.':'Carrera guardada.','success');await refreshActivities();page='history';render();};
 
     form.querySelector('[data-cancel-manual]').onclick=()=>{const dialog=form.closest('dialog');if(dialog)dialog.close();else form.hidden=true;};
 
   }
 
-  async function refreshActivities(){const res=await supabase.from('activities').select('*').eq('discipline','running').order('performed_on',{ascending:false}).order('created_at',{ascending:false});if(!res.error)activities=res.data||[];}
+  async function refreshActivities(){const res=await runActivities();if(!res.error)activities=res.data||[];}
 
   function renderReview(box){
 
@@ -712,7 +700,7 @@ async function renderRun(view, ctx) {
 
     $('#review-discard',box).onclick=async()=>{if(await confirmDialog('Esta carrera GPS se eliminará y no aparecerá en tu historial.','Descartar carrera')){tracker.discard();page='run';render();}};
 
-    $('#run-review-form',box).onsubmit=async(e)=>{e.preventDefault();if(saving||tooShort)return;saving=true;const button=$('#review-save',box);button.disabled=true;const form=e.currentTarget;let photos=[],share=null,savedRow=null,savedRowData=null;try{photos=await uploadRunPhotos(userId,Array.from(form.elements.photos.files).filter(f=>f.type.startsWith('image/')));const row={discipline:'running',performed_on:localDate(result.started_at),distance_km:km,duration_min:Math.max(.1,Number((result.duration_sec/60).toFixed(1))),duration_seconds:result.duration_sec,activity_name:form.elements.activity_name.value.trim()||'Carrera GPS',run_type:form.elements.run_type.value||null,rpe:num(form.elements.rpe.value),surface:form.elements.surface.value||null,notes:form.elements.notes.value.trim()||null,route_points:result.route_points,route_segments:result.route_segments,split_data:metrics.splits,moving_time_sec:Math.round(metrics.moving_sec),started_at:new Date(result.started_at).toISOString(),activity_photos:photos,tracking_source:'gps'};share=readShare(form,row.activity_name);savedRowData=row;const {data:inserted,error:saveError}=await supabase.from('activities').insert(row).select('id').single();savedRow=inserted;if(saveError){if(photos.length)await supabase.storage.from('profile-media').remove(photos);throw new Error(saveError.message);}}catch(saveError){saving=false;button.disabled=false;$('#review-msg',box).textContent=`No se guardó. Tu borrador se conserva para reintentar: ${saveError.message}`;return;}let shareError=null;if(share){const stats={distance_km:km,duration_sec:result.duration_sec,elevation_m:elevation,moving_sec:Math.round(metrics.moving_sec),logros:activityLogros({kind:'running',distanceKm:km,durationMin:result.duration_sec/60,previous:activities})};({error:shareError}=await publishShare(userId,{kind:'running',sourceId:savedRow?.id,performedOn:savedRowData.performed_on,stats,route:result.route_segments,share}));}let mediaError=null;try{({error:mediaError}=await saveSessionMedia(ctx,readSessionMedia(form),{kind:'running',ref:savedRow?.id}));}catch(mediaFail){mediaError=mediaFail;}if(mediaError)notify(`Carrera guardada, pero la foto de la sesión no se subió: ${mediaError.message}`);tracker.discard();await refreshActivities();if(share&&!shareError){notify('Carrera guardada y compartida.','success');saving=false;page='feed';render();return;}notify(shareError?`Carrera guardada, pero no se pudo compartir: ${shareError.message}`:'Carrera guardada.',shareError?'error':'success');saving=false;page='history';render();};
+    $('#run-review-form',box).onsubmit=async(e)=>{e.preventDefault();if(saving||tooShort)return;saving=true;const button=$('#review-save',box);button.disabled=true;const form=e.currentTarget;let photos=[],share=null,savedRow=null,savedRowData=null;try{photos=await uploadRunPhotos(userId,Array.from(form.elements.photos.files).filter(f=>f.type.startsWith('image/')));const row={discipline:'running',performed_on:localDate(result.started_at),distance_km:km,duration_min:Math.max(.1,Number((result.duration_sec/60).toFixed(1))),duration_seconds:result.duration_sec,activity_name:form.elements.activity_name.value.trim()||'Carrera GPS',run_type:form.elements.run_type.value||null,rpe:num(form.elements.rpe.value),surface:form.elements.surface.value||null,notes:form.elements.notes.value.trim()||null,route_points:result.route_points,route_segments:result.route_segments,split_data:metrics.splits,moving_time_sec:Math.round(metrics.moving_sec),started_at:new Date(result.started_at).toISOString(),activity_photos:photos,tracking_source:'gps'};share=readShare(form,row.activity_name);savedRowData=row;const {data:inserted,error:saveError}=await createActivityReturningId(row);savedRow=inserted;if(saveError){if(photos.length)await removeMedia(photos);throw new Error(saveError.message);}}catch(saveError){saving=false;button.disabled=false;$('#review-msg',box).textContent=`No se guardó. Tu borrador se conserva para reintentar: ${saveError.message}`;return;}let shareError=null;if(share){const stats={distance_km:km,duration_sec:result.duration_sec,elevation_m:elevation,moving_sec:Math.round(metrics.moving_sec),logros:activityLogros({kind:'running',distanceKm:km,durationMin:result.duration_sec/60,previous:activities})};({error:shareError}=await publishShare(userId,{kind:'running',sourceId:savedRow?.id,performedOn:savedRowData.performed_on,stats,route:result.route_segments,share}));}let mediaError=null;try{({error:mediaError}=await saveSessionMedia(ctx,readSessionMedia(form),{kind:'running',ref:savedRow?.id}));}catch(mediaFail){mediaError=mediaFail;}if(mediaError)notify(`Carrera guardada, pero la foto de la sesión no se subió: ${mediaError.message}`);tracker.discard();await refreshActivities();if(share&&!shareError){notify('Carrera guardada y compartida.','success');saving=false;page='feed';render();return;}notify(shareError?`Carrera guardada, pero no se pudo compartir: ${shareError.message}`:'Carrera guardada.',shareError?'error':'success');saving=false;page='history';render();};
 
   }
 
@@ -758,7 +746,7 @@ async function renderRun(view, ctx) {
 
   async function openDetail(activity,box){
 
-    const dialog=$('#run-detail',box),content=$('#run-detail-content',dialog),route=routeSegments(activity),splits=activity.split_data||[];const photoUrls=await Promise.all((activity.activity_photos||[]).map(async path=>{const {data}=await supabase.storage.from('profile-media').createSignedUrl(path,1800);return data?.signedUrl||'';}));
+    const dialog=$('#run-detail',box),content=$('#run-detail-content',dialog),route=routeSegments(activity),splits=activity.split_data||[];const photoUrls=await Promise.all((activity.activity_photos||[]).map(async path=>{const {data}=await signedMediaUrl(path, 1800);return data?.signedUrl||'';}));
 
     content.innerHTML=`<div class="run-detail-sheet">${closeButton('id="detail-close"', 'run-detail-close')}<header><span class="run-live__label">${activity.tracking_source==='gps'?'CARRERA GPS':'REGISTRO MANUAL'}</span><h2>${esc(activity.activity_name||'Running')}</h2><p>${esc(activity.performed_on)} · ${esc(RUN_TYPE[activity.run_type]||'Carrera')}</p></header>${route.length?'<div id="run-map-detail" class="run-map run-map--detail"></div>':'<div class="card run-detail-no-map">Registro manual · no hay recorrido GPS asociado.</div>'}<div class="run-review-stats"><article class="card"><b>${fmt(activity.distance_km)} km</b><span>Distancia</span></article><article class="card"><b>${durationLabel(durationOf(activity))}</b><span>Duración</span></article><article class="card"><b>${manualPace(activity)}</b><span>Ritmo medio</span></article><article class="card"><b>${activity.elevation_m??'—'}${activity.elevation_m?' m':''}</b><span>Desnivel</span></article></div>${photoUrls.some(Boolean)?`<div class="run-photo-grid">${photoUrls.filter(Boolean).map(src=>`<img src="${esc(src)}" alt="Foto de la actividad" loading="lazy">`).join('')}</div>`:''}${splits.length?`<details class="card run-splits" open><summary>Parciales</summary>${splits.map(s=>`<div><span>${s.km==='Final'?'Tramo final':`Km ${s.km}`}</span><b>${durationLabel(s.seconds)}</b><small>${kmPace(s.distance_m/1000,s.seconds/60)}</small></div>`).join('')}</details>`:''}<div class="card run-detail-info"><p>Esfuerzo percibido: <b>${activity.rpe||'—'}</b></p><p>Superficie: <b>${esc(activity.surface||'—')}</b></p><p>${esc(activity.notes||'Sin notas personales.')}</p></div><details class="run-action-menu"><summary>Acciones</summary><div><button class="btn ghost" id="detail-edit">Editar actividad</button><button class="btn ghost" id="detail-share">Compartir resumen</button><button class="btn ghost icon-del" id="detail-delete" type="button" aria-label="Eliminar actividad" title="Eliminar"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="tr-lid"><path d="M4 6.5h16"/><path d="M9.5 6.5V4.25h5V6.5"/></g><path d="M6.2 6.5l.9 13.25h9.8l.9-13.25"/><path d="M10.25 10.5v5.5M13.75 10.5v5.5"/></svg></button></div><p class="muted">Las actividades se mantienen privadas. La publicación voluntaria en la comunidad no está disponible desde Running todavía.</p></details></div>`;
 
@@ -768,7 +756,7 @@ async function renderRun(view, ctx) {
 
     $('#detail-edit',dialog).onclick=()=>{const form=document.createElement('form');form.className='run-detail-sheet';form.id='manual-edit';form.innerHTML=manualFormMarkup(activity);content.replaceChildren(form);bindManual(form,activity);};
 
-    $('#detail-delete',dialog).onclick=()=>{dialog.close();openShredder({name:'actividad',image:photoUrls.find(Boolean)||'',points:(routeSegments(activity)[0]||[]).map(p=>[+p.lat,+p.lon]),onCommit:async()=>{const {error:deleteError}=await supabase.from('activities').delete().eq('id',activity.id).eq('user_id',userId);if(deleteError){notify(`No se pudo eliminar: ${deleteError.message}`);return;}if(activity.activity_photos?.length){const {error:storageError}=await supabase.storage.from('profile-media').remove(activity.activity_photos);if(storageError)notify('Actividad borrada; no se pudieron eliminar sus fotos almacenadas.');}await refreshActivities();renderHistory(box);notify('Actividad eliminada.','success');}});};
+    $('#detail-delete',dialog).onclick=()=>{dialog.close();openShredder({name:'actividad',image:photoUrls.find(Boolean)||'',points:(routeSegments(activity)[0]||[]).map(p=>[+p.lat,+p.lon]),onCommit:async()=>{const {error:deleteError}=await deleteActivity(activity.id, userId);if(deleteError){notify(`No se pudo eliminar: ${deleteError.message}`);return;}if(activity.activity_photos?.length){const {error:storageError}=await removeMedia(activity.activity_photos);if(storageError)notify('Actividad borrada; no se pudieron eliminar sus fotos almacenadas.');}await refreshActivities();renderHistory(box);notify('Actividad eliminada.','success');}});};
 
   }
 
@@ -776,10 +764,8 @@ async function renderRun(view, ctx) {
 
 }
 
-
-
 async function renderOtherDiscipline(view, ctx, discipline) {
-  const { data: acts = [], error } = await supabase.from('activities').select('*').eq('discipline', discipline).order('performed_on', { ascending: false }).order('created_at', { ascending: false });
+  const { data: acts = [], error } = await disciplineActivities(discipline);
   const records = error ? [] : acts;
   const totalKm = records.reduce((n, a) => n + Number(a.distance_km || 0), 0);
   const totalMin = records.reduce((n, a) => n + Number(a.duration_min || 0), 0);
@@ -818,8 +804,8 @@ async function renderOtherDiscipline(view, ctx, discipline) {
       form.innerHTML = manualFormMarkup(activity); bindOtherManual(form, activity);
       form.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
-    view.querySelectorAll('[data-other-delete]').forEach(button => button.onclick = async () => { const act = records.find(x => x.id === button.dataset.otherDelete), path = (act?.activity_photos || [])[0], image = path ? (await supabase.storage.from('profile-media').createSignedUrl(path, 1800)).data?.signedUrl || '' : ''; openShredder({ name: 'actividad', image, onCommit: async () => {
-      const { error: deleteError } = await supabase.from('activities').delete().eq('id', button.dataset.otherDelete).eq('user_id', ctx.user.id);
+    view.querySelectorAll('[data-other-delete]').forEach(button => button.onclick = async () => { const act = records.find(x => x.id === button.dataset.otherDelete), path = (act?.activity_photos || [])[0], image = path ? (await signedMediaUrl(path, 1800)).data?.signedUrl || '' : ''; openShredder({ name: 'actividad', image, onCommit: async () => {
+      const { error: deleteError } = await deleteActivity(button.dataset.otherDelete, ctx.user.id);
       if (deleteError) { notify(`No se pudo eliminar: ${deleteError.message}`); return; }
       await renderOtherDiscipline(view, ctx, discipline);
     } }); });
@@ -837,8 +823,8 @@ async function renderOtherDiscipline(view, ctx, discipline) {
       if (!(km > 0 && seconds > 0) || date > today()) { notify('Revisa distancia, duración y fecha.'); return; }
       const row = { discipline, performed_on: date, distance_km: km, duration_min: Number((seconds / 60).toFixed(1)), duration_seconds: seconds, activity_name: form.elements.activity_name.value.trim() || DISC[discipline], tracking_source: 'manual', route_points: [], notes: form.elements.notes.value.trim() || null };
       const result = activity
-        ? await supabase.from('activities').update(row).eq('id', activity.id).eq('user_id', ctx.user.id)
-        : await supabase.from('activities').insert({ ...row, user_id: ctx.user.id });
+        ? await updateActivity(row, activity.id, ctx.user.id)
+        : await createMyActivity(ctx.user.id, row);
       if (result.error) { notify(`No se pudo guardar: ${result.error.message}`); return; }
       notify(activity ? 'Actividad actualizada.' : 'Actividad guardada.', 'success'); await renderOtherDiscipline(view, ctx, discipline);
     };

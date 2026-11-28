@@ -1,8 +1,9 @@
 // Administración → Ejercicios.
-import { supabase, esc, $ } from '../../../supabase.js';
 import { exerciseImgUrl, closeButton, confirmDialog, notify } from '../../core/common.js';
 import { modal, sw } from '../shared.js';
 import { me } from '../state.js';
+import { esc, $ } from '../../core/dom.js';
+import { createExercise, createExercises, deleteExercise, exerciseImagePublicUrl, listExercises, removeExerciseImage as dbRemoveExerciseImage, updateExercise, uploadExerciseImage as dbUploadExerciseImage } from '../data.js';
 
 /* ----------------------------- Ejercicios ----------------------------- */
 const CAT_LABEL = { plyometrics: 'Pliometría', training: 'Entrenamiento' };
@@ -46,17 +47,16 @@ async function uploadExerciseImage(file, category) {
   if (!/^image\/(jpeg|png|webp|gif)$/.test(file.type)) throw new Error('Usa imágenes JPG, PNG, WebP o GIF.');
   if (file.size > 5 * 1024 * 1024) throw new Error('Cada imagen debe pesar menos de 5 MB.');
   const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg', path = `${category}/${crypto.randomUUID()}.${ext}`;
-  const { error } = await supabase.storage.from('exercise-media').upload(path, file, { contentType: file.type, upsert: false });
+  const { error } = await dbUploadExerciseImage(path, file);
   if (error) throw new Error(error.message + (/bucket|not found/i.test(error.message) ? ' (aplica la migración 0031)' : ''));
-  return supabase.storage.from('exercise-media').getPublicUrl(path).data.publicUrl;
+  return exerciseImagePublicUrl(path);
 }
-
-const removeExerciseImage = async (url) => { const i = String(url || '').indexOf('/exercise-media/'); if (i >= 0) await supabase.storage.from('exercise-media').remove([decodeURIComponent(url.slice(i + 16).split('?')[0])]); };
+const removeExerciseImage = async (url) => { const i = String(url || '').indexOf('/exercise-media/'); if (i >= 0) await dbRemoveExerciseImage(decodeURIComponent(url.slice(i + 16).split('?')[0])); };
 
 const simNote = (sim) => (sim.exact.length ? `<span class="adm-warn adm-warn--bad">Ya existe: ${esc(exName(sim.exact[0]))}</span>` : sim.near.length ? `<span class="adm-warn">Parecido a: ${sim.near.map((e) => esc(exName(e))).join(', ')}</span>` : '');
 
 export async function ejercicios() {
-  const { data = [], error } = await supabase.from('exercises').select('*').order('name');
+  const { data = [], error } = await listExercises();
   if (error) { $('#body').innerHTML = `<p class="msg">${esc(error.message)}<br>¿Ejecutaste la migración 0002?</p>`; return; }
   const cats = [...new Set([...Object.keys(CAT_LABEL), ...data.map((e) => e.category)])];
   if (!cats.includes(exState.cat)) exState.cat = cats[0];
@@ -125,7 +125,7 @@ export async function ejercicios() {
         const file = form.elements.image.files[0]; let images = ex?.images || [];
         if (file) { const url = await uploadExerciseImage(file, cat); if (ex?.images?.[0]) await removeExerciseImage(ex.images[0]); images = [url, ...images.slice(1)]; }
         const fields = { name, name_es: name, level: form.elements.level.value, equipment: form.elements.equipment.value.trim() || null, primary_muscles: splitList(form.elements.primary.value), secondary_muscles: splitList(form.elements.secondary.value), instructions: String(form.elements.instructions.value).split('\n').map((x) => x.trim()).filter(Boolean), images, is_active: form.elements.active.checked };
-        const res = isNew ? await supabase.from('exercises').insert({ id: 'custom-' + crypto.randomUUID(), category: cat, source: 'custom', created_by: me.id, ...fields }) : await supabase.from('exercises').update(fields).eq('id', ex.id);
+        const res = isNew ? await createExercise(cat, me.id, fields) : await updateExercise(ex.id, fields);
         if (res.error) throw new Error(res.error.message);
         notify(isNew ? 'Ejercicio agregado.' : 'Ejercicio actualizado.', 'success'); m.remove(); ejercicios();
       } catch (err) { msg.textContent = err.message; btn.disabled = false; }
@@ -133,7 +133,7 @@ export async function ejercicios() {
     const del = $('#ex-del', m);
     if (del) del.onclick = async () => {
       if (!(await confirmDialog('¿Borrar este ejercicio del catálogo?', 'Borrar ejercicio'))) return;
-      const { error: er } = await supabase.from('exercises').delete().eq('id', ex.id);
+      const { error: er } = await deleteExercise(ex.id);
       if (er) { msg.textContent = 'No se puede borrar (¿ya se usó en sesiones?). Mejor desactívalo. ' + er.message; return; }
       if (ex.images?.[0]) await removeExerciseImage(ex.images[0]);
       m.remove(); ejercicios();
@@ -181,7 +181,7 @@ export async function ejercicios() {
           seen.add(nn);
         } catch (err) { failed.push(`${name}: ${err.message}`); }
       }
-      if (rows.length) { const { error: er } = await supabase.from('exercises').insert(rows); if (er) { msg.textContent = 'No se pudo guardar: ' + er.message; btn.disabled = false; return; } ok = rows.length; }
+      if (rows.length) { const { error: er } = await createExercises(rows); if (er) { msg.textContent = 'No se pudo guardar: ' + er.message; btn.disabled = false; return; } ok = rows.length; }
       const parts = [`Se agregaron ${ok}.`]; if (skipped.length) parts.push(`Omitidos por existir o estar vacíos: ${skipped.join(', ')}.`); if (failed.length) parts.push(`Con error: ${failed.join(' | ')}.`);
       notify(parts.join(' '), ok ? 'success' : undefined); drafts.forEach((d) => d.preview && URL.revokeObjectURL(d.preview)); m.remove(); ejercicios();
     };

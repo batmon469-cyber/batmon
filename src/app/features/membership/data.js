@@ -1,0 +1,8 @@
+// Consultas a Supabase de features/membership. Las pantallas piden datos aquí; no usan el cliente.
+import { supabase } from '../../../supabase.js';
+import { monthStart } from '../../core/common.js';
+
+export const myMemberships = (userId) => supabase.from('memberships').select('*').eq('user_id', userId).order('period', { ascending: false }).order('created_at', { ascending: false });
+export const uploadReceipt = (path, file) => supabase.storage.from('receipts').upload(path,file);
+export const createQrPayment = (path) => supabase.from('memberships').insert({period:monthStart(),payment_method:'qr',proof_path:path});
+export const createCashPayment = () => supabase.from('memberships').insert({period:monthStart(),payment_method:'cash'});

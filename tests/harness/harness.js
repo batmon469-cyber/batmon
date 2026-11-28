@@ -7,18 +7,22 @@ import { supabase } from '/src/supabase.js';
 import { fixtures, session, user } from './fixtures.js';
 
 const admin = location.search.includes('admin');
-const query = (data) => {
+// Cada consulta que la pantalla ejecuta queda anotada: así se comprueba que mover código no cambió lo que se pide.
+let log = [];
+const text = (v) => JSON.stringify(v, (_, x) => (x instanceof Blob ? 'blob' : typeof x === 'function' ? 'fn' : x));
+const query = (data, trace) => {
   const proxy = new Proxy(function () {}, {
     get(_, key) {
-      if (key === 'then') return (resolve) => resolve({ data, error: null, count: Array.isArray(data) ? data.length : 0 });
-      if (key === 'single' || key === 'maybeSingle') return () => query(Array.isArray(data) ? data[0] || null : data);
-      return () => proxy;
+      if (key === 'then') return (resolve) => { log.push(trace); resolve({ data, error: null, count: Array.isArray(data) ? data.length : 0 }); };
+      return (...args) => query(key === 'single' || key === 'maybeSingle' ? (Array.isArray(data) ? data[0] || null : data) : data, `${trace}.${String(key)}(${args.map(text).join(',')})`);
     },
   });
   return proxy;
 };
-supabase.from = (table) => query(fixtures[table] || []);
-supabase.rpc = (name) => query(name === 'admin_member_overview' ? fixtures.profiles.map((p) => ({ ...p, total_km: 10, plyo_sessions: 2, membership: 'approved' })) : []);
+supabase.from = (table) => query(fixtures[table] || [], `from(${table})`);
+supabase.rpc = (name, args) => query(name === 'admin_member_overview' ? fixtures.profiles.map((p) => ({ ...p, total_km: 10, plyo_sessions: 2, membership: 'approved' })) : [], `rpc(${name},${text(args)})`);
+Object.defineProperty(supabase, 'storage', { value: { from: (bucket) => query(null, `storage(${bucket})`) }, configurable: true });
+Object.defineProperty(supabase, 'functions', { value: query(null, 'functions'), configurable: true });
 supabase.auth.getSession = async () => ({ data: { session }, error: null });
 supabase.auth.getUser = async () => ({ data: { user }, error: null });
 supabase.auth.onAuthStateChange = (cb) => { setTimeout(() => cb('INITIAL_SESSION', session), 0); return { data: { subscription: { unsubscribe() {} } } }; };
@@ -93,18 +97,20 @@ function find(selector) {
 async function shoot() {
   await Promise.all([import('gsap'), import('gsap/EasePack')]); // los campos de archivo se mejoran con GSAP: cargarlo antes
   document.head.append(freeze);
-  const shots = {}, missing = [], errors = [];
+  const shots = {}, calls = {}, missing = [], errors = [];
   const onError = (e) => errors.push(String(e.reason?.stack || e.message || e.reason));
   addEventListener('error', onError); addEventListener('unhandledrejection', onError);
   for (const [route, ...clicks] of admin ? ADMIN : APP) {
     const name = [route, ...clicks].join(' » ');
     document.querySelectorAll('.modal').forEach((m) => m.remove());
     location.hash = 'zz'; await sleep(60);
+    log = [];
     location.hash = route; await settle();
     document.querySelectorAll('#view details').forEach((d) => (d.open = true));
     let lost = false;
     for (const click of clicks) { const target = find(click); if (!target) { lost = true; break; } target.click(); await settle(); }
     if (lost) { missing.push(name); continue; }
+    calls[name] = [...log].sort();
     for (const theme of ['light', 'dark']) {
       document.body.dataset.theme = theme; window.scrollTo(0, 0); await sleep(120);
       shots[`${name} [${theme}]`] = photo();
@@ -113,7 +119,7 @@ async function shoot() {
   removeEventListener('error', onError); removeEventListener('unhandledrejection', onError);
   document.querySelectorAll('.modal').forEach((m) => m.remove());
   freeze.remove();
-  return { shots, missing, errors };
+  return { shots, calls, missing, errors };
 }
 
 const store = (mode, run) => new Promise((resolve, reject) => {
@@ -127,12 +133,16 @@ const keyOf = (name) => `${name}|${admin ? 'admin' : 'app'}|${innerWidth}`;
 window.snapshot = async (name) => {
   const result = await shoot();
   await store('readwrite', (s) => s.put(result.shots, keyOf(name)));
+  await store('readwrite', (s) => s.put(result.calls, `${keyOf(name)}|calls`));
   return { key: keyOf(name), screens: Object.keys(result.shots).length, elements: Object.values(result.shots).reduce((n, s) => n + Object.keys(s).length, 0), missing: result.missing, errors: result.errors };
 };
 window.compare = async (name, limit = 40) => {
   const before = await store('readonly', (s) => s.get(keyOf(name)));
   if (!before) return `No hay foto "${keyOf(name)}"`;
-  const { shots, missing, errors } = await shoot();
+  const { shots, calls, missing, errors } = await shoot();
+  const asked = await store('readonly', (s) => s.get(`${keyOf(name)}|calls`)) || {};
+  const queryChanges = Object.keys({ ...asked, ...calls }).filter((screen) => JSON.stringify(asked[screen]) !== JSON.stringify(calls[screen]));
+  const queries = Object.values(calls).reduce((n, c) => n + c.length, 0);
   const diffs = [];
   let total = 0;
   for (const screen of new Set([...Object.keys(before), ...Object.keys(shots)])) {
@@ -142,7 +152,7 @@ window.compare = async (name, limit = 40) => {
       if (changed) { total++; if (diffs.length < limit) diffs.push(`${screen} | ${id.split('>').slice(-3).join('>')} | ${changed}`); }
     }
   }
-  return { screens: Object.keys(shots).length, differences: total, sample: diffs, missing, errors };
+  return { screens: Object.keys(shots).length, differences: total, sample: diffs, queries, queryChanges, missing, errors };
 };
 
 /** Abre cada ventana, la cierra con "Cerrar" y la vuelve a probar tocando fuera. */

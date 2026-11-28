@@ -1,5 +1,8 @@
-import { supabase, $ } from '../../../supabase.js';
 import { backContent } from '../../ui/back-button.js';
+import { $ } from '../../core/dom.js';
+import { signOut, updateUser } from '../../core/session/data.js';
+import { updateMyAccount, usernameAvailable } from '../../core/profile/data.js';
+import { logInWithEmail, logInWithGoogle, logInWithUsername, recoverAccount, setSession, signUpWithUsername } from './data.js';
 
 const userPattern = '^[a-zA-Z0-9_.-]{3,24}$';
 
@@ -63,7 +66,7 @@ export function showLogin(view, signup = false) {
     const check = async () => {
       const value = userInput.value.trim().toLowerCase();
       if (value.length < 3) { nameTaken = false; return; }
-      const { data, error } = await supabase.rpc('username_available', { p_username: value });
+      const { data, error } = await usernameAvailable(value);
       if (error) return;                                         // sin la migración 0028 el servidor igual lo valida
       nameTaken = data === false;
       userInput.setCustomValidity(nameTaken ? 'Ese nombre de usuario ya existe.' : '');
@@ -93,25 +96,25 @@ export function showLogin(view, signup = false) {
         };
         if (nameTaken) throw new Error('Ese nombre de usuario ya existe. Elige otro.');
         if (!/^\d{8}$/.test(payload.recovery_phone)) throw new Error('Escribe tu número de teléfono de 8 dígitos.');
-        const { data, error } = await supabase.functions.invoke('username-signup', { body: payload });
+        const { data, error } = await signUpWithUsername(payload);
         if (error) throw new Error(await edgeFunctionError(error, 'No se pudo crear la cuenta. Revisa los datos e inténtalo de nuevo.'));
         if (!data?.access_token || !data?.refresh_token) throw new Error(data?.error || 'El registro no devolvió una sesión. Inténtalo de nuevo.');
-        const { error: sessionError } = await supabase.auth.setSession({ access_token: data.access_token, refresh_token: data.refresh_token });
+        const { error: sessionError } = await setSession(data);
         if (sessionError) throw sessionError;
         return;
       }
 
       const username = $('#username', view).value.trim();
       const password = $('#pw', view).value;
-      const { data, error } = await supabase.functions.invoke('username-login', { body: { username, password } });
+      const { data, error } = await logInWithUsername(username, password);
       if (!error && data?.access_token && data?.refresh_token) {
-        const { error: sessionError } = await supabase.auth.setSession({ access_token: data.access_token, refresh_token: data.refresh_token });
+        const { error: sessionError } = await setSession(data);
         if (sessionError) throw sessionError;
         return;
       }
       if (username.includes('@')) {
         // Admite correos vinculados al usuario nuevo y cuentas heredadas de acceso por email.
-        const { error: emailError } = await supabase.auth.signInWithPassword({ email: username, password });
+        const { error: emailError } = await logInWithEmail(username, password);
         if (!emailError) return;
       }
       if (error) throw new Error(await edgeFunctionError(error, 'No se pudo iniciar sesión. Revisa tu usuario/correo y contraseña.'));
@@ -126,7 +129,7 @@ export function showLogin(view, signup = false) {
     const button = event.currentTarget;
     button.disabled = true;
     $('#lm', view).textContent = 'Conectando con Google…';
-    const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: `${location.origin}/app.html` } });
+    const { error } = await logInWithGoogle();
     if (error) {
       $('#lm', view).textContent = `No se pudo iniciar con Google: ${error.message}`;
       button.disabled = false;
@@ -147,9 +150,7 @@ function showRecovery(view) {
     if (!/^\d{8}$/.test(phone)) { message.textContent = 'El número debe tener exactamente 8 dígitos.'; return; }
     if (password !== $('#confirm-password', view).value) { message.textContent = 'Las contraseñas no coinciden.'; return; }
     button.disabled = true;
-    const { data, error } = await supabase.functions.invoke('account-recovery', {
-      body: { action: 'change', username, phone, new_password: password },
-    });
+    const { data, error } = await recoverAccount(username, phone, password);
     if (error || !data?.ok) {
       message.textContent = error
         ? await edgeFunctionError(error, 'No se pudo cambiar la contraseña. Revisa el número e inténtalo de nuevo.')
@@ -182,17 +183,17 @@ export function showProfileSetup(view, user, profile = {}, onDone = () => {}) {
     <small class="auth-hint">Con tu usuario y esta contraseña podrás entrar sin Google.</small>
     <p class="auth-msg" id="su-msg" aria-live="polite"></p><button class="auth-submit" type="submit">Guardar y entrar</button>
     <div class="auth-footer"><button class="auth-forgot" type="button" id="su-out">Cerrar sesión</button></div></form></section>`;
-  $('#su-out', view).onclick = () => supabase.auth.signOut();
+  $('#su-out', view).onclick = () => signOut();
   $('#setup-form', view).onsubmit = async (event) => {
     event.preventDefault();
     const button = $('.auth-submit', view); const msg = $('#su-msg', view);
     button.disabled = true; msg.textContent = 'Guardando…';
-    const { error } = await supabase.rpc('update_my_account', {
+    const { error } = await updateMyAccount({
       p_full_name: $('#su-name', view).value, p_username: $('#su-user', view).value, p_carnet_number: $('#su-carnet', view).value,
       p_recovery_phone: $('#su-phone', view).value, p_contact_email: $('#su-mail', view).value,
     });
     if (error) { msg.textContent = /profiles_username_unique|duplicate key/i.test(error.message) ? 'Ese nombre de usuario ya existe. Elige otro.' : /update_my_account/i.test(error.message) && /function|schema/i.test(error.message) ? 'Falta aplicar la migración 0011 en Supabase.' : error.message; button.disabled = false; return; }
-    const { error: pwError } = await supabase.auth.updateUser({ password: $('#su-pass', view).value });
+    const { error: pwError } = await updateUser({ password: $('#su-pass', view).value });
     if (pwError) { msg.textContent = 'Datos guardados, pero la contraseña no se pudo guardar: ' + pwError.message + ' Puedes crearla luego en Perfil → Configuración.'; await new Promise((r) => setTimeout(r, 2500)); }
     onDone();
   };

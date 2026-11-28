@@ -1,32 +1,36 @@
-// Notificaciones.
 import { decorateBackButton } from '../../ui/back-button.js';
-import { $, supabase, esc } from '../../../supabase.js';
-import { renderProfile } from '../profile/own-profile.js';
+// Notificaciones.
 import { ctx } from '../../shell/state.js';
-import { avatarSrc, avatarImg, initialsOf } from '../profile/avatar.js';
-import { openProfileCard } from '../profile/social.js';
+import { avatarImg, initialsOf } from '../../ui/avatar.js';
 import { notify } from '../../core/common.js';
+import { openScreen, openPublicProfile } from '../../core/router.js';
+import { $, esc } from '../../core/dom.js';
+import { avatarSrc } from '../../core/avatar.js';
+import { acceptFriendRequest } from '../../core/social/data.js';
+import { markEventNotificationsRead } from '../../core/notifications/data.js';
+import { eventNotifications, friendEdgesByDate, friendPosts, markUserNotificationsRead, userNotifications } from './data.js';
+import { profileDirectory } from '../../core/profile/data.js';
 
 export async function renderNotifications(v) {
   v.innerHTML='<section class="community-notifications"><button class="link" id="notifications-back">← Volver al perfil</button><h1>Notificaciones</h1><p class="muted">Novedades y actividad de tu comunidad.</p><div id="notifications-list" class="notifications-list"><p class="muted">Cargando notificaciones…</p></div></section>';
   decorateBackButton($('#notifications-back',v));
-  $('#notifications-back',v).onclick=()=>renderProfile(v);
+  $('#notifications-back',v).onclick=()=>openScreen('profile', v);
   const list=$('#notifications-list',v);
   const [{data:friendships=[],error:friendError},{data:directory=[],error:directoryError}]=await Promise.all([
-    supabase.from('friendships').select('id,requester,addressee,status,created_at').or(`requester.eq.${ctx.user.id},addressee.eq.${ctx.user.id}`).order('created_at',{ascending:false}),
-    supabase.rpc('profile_directory'),
+    friendEdgesByDate(ctx.user.id),
+    profileDirectory(),
   ]);
   if(friendError||directoryError){list.innerHTML='<div class="card profile-empty">No se pudieron cargar las notificaciones. Inténtalo de nuevo.</div>';return;}
   const people=new Map(directory.map(p=>[p.id,p.full_name||'Socio Batmon']));
   const requests=friendships.filter(f=>f.status==='pending'&&f.addressee===ctx.user.id);
   const friendIds=friendships.filter(f=>f.status==='accepted').map(f=>f.requester===ctx.user.id?f.addressee:f.requester);
   let posts=[];
-  if(friendIds.length){const result=await supabase.from('profile_posts').select('id,user_id,module_key,media_type,caption,created_at').in('user_id',friendIds).order('created_at',{ascending:false}).limit(30);posts=result.data||[];}
+  if(friendIds.length){const result=await friendPosts(friendIds);posts=result.data||[];}
   const requestCards=requests.map(f=>`<article class="card notification-card"><span class="notification-kind">Nuevo seguidor</span><b>${esc(people.get(f.requester)||'Un socio')}</b><p>Quiere seguirte.</p><button class="btn sm" type="button" data-accept-request="${f.id}">Aceptar solicitud</button></article>`);
   const postCards=posts.map(p=>`<article class="card notification-card"><span class="notification-kind">${p.media_type==='video'?'Nuevo video':'Nueva foto'} · ${esc(p.module_key)}</span><b>${esc(people.get(p.user_id)||'Un socio')}</b><p>${esc(p.caption||'Compartió una publicación con la comunidad.')}</p><small>${new Date(p.created_at).toLocaleDateString('es-BO',{day:'numeric',month:'long'})}</small></article>`);
   const [unRes,evRes]=await Promise.all([
-    supabase.from('user_notifications').select('id,actor_id,kind,ref_id,payload,is_read,created_at').order('created_at',{ascending:false}).limit(60),
-    supabase.from('event_notifications').select('id,event_id,message,is_read,created_at,events(id,title,event_date)').eq('user_id',ctx.user.id).order('created_at',{ascending:false}).limit(30),
+    userNotifications(),
+    eventNotifications(ctx.user.id),
   ]);
   const unRows=unRes.data||[],evRows=evRes.data||[];
   const actorAvatar=new Map(await Promise.all([...new Set(unRows.map(n=>n.actor_id).filter(Boolean))].map(async id=>[id,await avatarSrc(directory.find(x=>x.id===id),1800)])));
@@ -56,9 +60,9 @@ export async function renderNotifications(v) {
   const followActors=new Set(unRows.filter(n=>n.kind==='follow').map(n=>n.actor_id));
   const requestOnly=requests.filter(f=>!followActors.has(f.requester)).map(f=>`<article class="card notification-card"><span class="notification-kind">Nuevo seguidor</span><b>${esc(people.get(f.requester)||'Un socio')}</b><p>Te comenzó a seguir.</p><div class="notif-actions"><button class="btn sm" type="button" data-accept-request="${f.id}">Aceptar</button><button class="btn sm ghost" type="button" data-view-profile="${f.requester}">Ver perfil</button></div></article>`);
   list.innerHTML=socialCards.concat(requestOnly,postCards).join('')||'<div class="card profile-empty">Aún no hay novedades de tu comunidad.</div>';
-  list.querySelectorAll('[data-view-profile]').forEach(b=>b.onclick=()=>openProfileCard(ctx,b.dataset.viewProfile));
+  list.querySelectorAll('[data-view-profile]').forEach(b=>b.onclick=()=>openPublicProfile(b.dataset.viewProfile));
   list.querySelectorAll('[data-open-hash]').forEach(b=>b.onclick=()=>{sessionStorage.setItem('batmon_event_from','perfil');location.hash=b.dataset.openHash;});
-  if(unRows.some(n=>!n.is_read))supabase.from('user_notifications').update({is_read:true}).eq('is_read',false).then(()=>{},()=>{});
-  if(evRows.some(n=>!n.is_read))supabase.from('event_notifications').update({is_read:true}).eq('user_id',ctx.user.id).eq('is_read',false).then(()=>{},()=>{});
-  list.querySelectorAll('[data-accept-request]').forEach(button=>button.onclick=async()=>{button.disabled=true;const {error}=await supabase.from('friendships').update({status:'accepted'}).eq('id',button.dataset.acceptRequest).eq('addressee',ctx.user.id);if(error){button.disabled=false;notify('No se pudo aceptar la solicitud: '+error.message);return;}notify('Solicitud aceptada.');await renderNotifications(v);});
+  if(unRows.some(n=>!n.is_read))markUserNotificationsRead();
+  if(evRows.some(n=>!n.is_read))markEventNotificationsRead(ctx.user.id);
+  list.querySelectorAll('[data-accept-request]').forEach(button=>button.onclick=async()=>{button.disabled=true;const {error}=await acceptFriendRequest(button.dataset.acceptRequest, ctx.user.id);if(error){button.disabled=false;notify('No se pudo aceptar la solicitud: '+error.message);return;}notify('Solicitud aceptada.');await renderNotifications(v);});
 }

@@ -1,9 +1,12 @@
 // Páginas del Club: feed de eventos, página de evento (ya no es modal), retos en tarjetas y página de reto.
-import { supabase, $, esc } from '../../../supabase.js';
 import { notify, confirmDialog } from '../../core/common.js';
-import { avatarSrc, avatarImg, initialsOf } from '../profile/avatar.js';
-import { mountRouteMap, routeSummary } from '../running/route-picker.js';
-import { setPlannedRoute } from '../running/route-tools.js';
+import { avatarImg, initialsOf } from '../../ui/avatar.js';
+import { routeSummary, mountRouteMap } from '../../ui/route-picker.js';
+import { setPlannedRoute } from '../../core/route-tools.js';
+import { esc, $ } from '../../core/dom.js';
+import { avatarSrc } from '../../core/avatar.js';
+import { allChallengeParticipants, challengeById, challengeLeaderboard, confirmedRsvps, eventById, joinChallenge, leaveChallenge, listChallenges, listEvents, myChallengeEntry, myChallengeIds, myRsvp, saveRsvp, signedEventImage } from './data.js';
+import { profileDirectory } from '../../core/profile/data.js';
 
 const DISC = { running: 'Running', cycling: 'Ciclismo', swimming: 'Natación', plyo: 'Pliometría', training: 'Entrenamiento' };
 const ICON = {
@@ -43,15 +46,14 @@ const goBack = () => { if (history.length > 1) history.back(); else location.has
 async function eventImage(ev) {
   if (!ev.image_path) return '';
   if (ev.image_path.startsWith('http')) return ev.image_path;
-  const { data } = await supabase.storage.from('event-media').createSignedUrl(ev.image_path, 3600);
+  const { data } = await signedEventImage(ev.image_path);
   return data?.signedUrl || '';
 }
 
 export const eventHref = (id, from) => { if (from) sessionStorage.setItem('batmon_event_from', from); return `#evento/${id}`; };
-
 /* ───────────── Club → Eventos: scroll tipo red social ───────────── */
 export async function renderEventsFeed(box) {
-  const { data: events = [], error } = await supabase.from('events').select('*').order('event_date', { ascending: false });
+  const { data: events = [], error } = await listEvents();
   if (error) { box.innerHTML = `<div class="card warn">No se pudieron cargar los eventos: ${esc(error.message)}</div>`; return; }
   if (!events.length) { box.innerHTML = '<div class="card profile-empty">Todavía no hay eventos publicados.</div>'; return; }
   const now = Date.now();
@@ -65,16 +67,15 @@ export async function renderEventsFeed(box) {
       ${e.description ? `<p class="ev-card__desc">${esc(e.description)}</p>` : ''}</div></a>`; };
   box.innerHTML = `<div class="ev-feed">${upcoming.length ? `<h3 class="ev-section">Próximos eventos</h3>${upcoming.map((e) => card(e, false)).join('')}` : ''}${past.length ? `<h3 class="ev-section">Eventos anteriores</h3>${past.map((e) => card(e, true)).join('')}` : ''}</div>`;
 }
-
 /* ───────────── Página de evento (#evento/<id>) ───────────── */
 export async function renderEventPage(view, ctx, eventId) {
   view.innerHTML = '<p class="card muted">Cargando evento…</p>';
-  const { data: event, error } = await supabase.from('events').select('*').eq('id', eventId).single();
+  const { data: event, error } = await eventById(eventId);
   if (error || !event) { view.innerHTML = `<div class="card warn">No se pudo abrir el evento.</div><button class="btn ghost" type="button" id="ev-back-err">Volver</button>`; $('#ev-back-err', view).onclick = goBack; return; }
   const [{ data: rsvp }, { data: confirmedRows }, { data: directoryRows }, image] = await Promise.all([
-    supabase.from('event_rsvps').select('id,status').eq('event_id', eventId).eq('user_id', ctx.user.id).maybeSingle(),
-    supabase.from('event_rsvps').select('user_id').eq('event_id', eventId).eq('status', 'confirmed'),
-    supabase.rpc('profile_directory'),
+    myRsvp(ctx.user.id, eventId),
+    confirmedRsvps(eventId),
+    profileDirectory(),
     eventImage(event),
   ]);
   const confirmed = confirmedRows || [], directory = directoryRows || [];
@@ -139,7 +140,7 @@ export async function renderEventPage(view, ctx, eventId) {
     else if (extra) extra.remove();
   };
   const save = async (status, okMsg) => {
-    const { error: e } = await supabase.from('event_rsvps').upsert({ event_id: eventId, user_id: ctx.user.id, status, updated_at: new Date().toISOString() }, { onConflict: 'event_id,user_id' });
+    const { error: e } = await saveRsvp(ctx.user.id, eventId, status);
     if (e) { notify('No se pudo actualizar: ' + e.message); return; }
     notify(okMsg, 'success'); renderEventPage(view, ctx, eventId);
   };
@@ -150,7 +151,6 @@ export async function renderEventPage(view, ctx, eventId) {
     e.currentTarget.disabled = true; save('cancelled', 'Tu respuesta quedó registrada.');
   };
 }
-
 /* ───────────── Retos: tarjetas con filtros ───────────── */
 let discFilter = 'all';
 const status = (c) => { const now = new Date(); return now < new Date(`${c.starts_on}T00:00:00`) ? 'Próximamente' : now > new Date(`${c.ends_on}T23:59:59`) ? 'Finalizado' : 'En curso'; };
@@ -160,9 +160,9 @@ export const challengeHref = (id) => `#reto/${id}`;
 
 export async function renderChallenges(box, ctx) {
   const [{ data: challenges = [], error }, { data: joined = [] }, { data: parts = [] }] = await Promise.all([
-    supabase.from('club_challenges').select('*').order('starts_on', { ascending: false }),
-    supabase.from('challenge_participants').select('challenge_id').eq('user_id', ctx.user.id),
-    supabase.from('challenge_participants').select('challenge_id'),
+    listChallenges(),
+    myChallengeIds(ctx.user.id),
+    allChallengeParticipants(),
   ]);
   if (error) { box.innerHTML = `<div class="card warn">No se pudieron cargar los retos. Comprueba que esté aplicada la migración 0015: ${esc(error.message)}</div>`; return; }
   const joinedIds = new Set(joined.map((r) => r.challenge_id)), counts = new Map();
@@ -180,21 +180,20 @@ export async function renderChallenges(box, ctx) {
     });
     box.querySelectorAll('[data-join]').forEach((b) => { b.onclick = async () => {
       b.disabled = true;
-      const { error: e } = await supabase.from('challenge_participants').insert({ challenge_id: b.dataset.join, user_id: ctx.user.id });
+      const { error: e } = await joinChallenge(b.dataset.join, ctx.user.id);
       if (e) { b.disabled = false; notify('No se pudo registrar tu participación: ' + e.message); return; }
       joinedIds.add(b.dataset.join); counts.set(b.dataset.join, (counts.get(b.dataset.join) || 0) + 1); notify('Ya participas en el reto.', 'success'); draw();
     }; });
   };
   draw();
 }
-
 /* ───────────── Página de reto (#reto/<id>) ───────────── */
 export async function renderChallengePage(view, ctx, id) {
   view.innerHTML = '<p class="card muted">Cargando reto…</p>';
   const [{ data: c, error }, { data: ranking = [] }, { data: mine }] = await Promise.all([
-    supabase.from('club_challenges').select('*').eq('id', id).single(),
-    supabase.rpc('club_challenge_leaderboard', { p_challenge_id: id }),
-    supabase.from('challenge_participants').select('id').eq('challenge_id', id).eq('user_id', ctx.user.id).maybeSingle(),
+    challengeById(id),
+    challengeLeaderboard(id),
+    myChallengeEntry(ctx.user.id, id),
   ]);
   if (error || !c) { view.innerHTML = '<div class="card warn">No se pudo abrir el reto.</div><button class="btn ghost" type="button" id="rp-back-err">Volver</button>'; $('#rp-back-err', view).onclick = goBack; return; }
   const st = status(c), me = ranking.find((r) => r.user_id === ctx.user.id), score = Number(me?.score || 0), goal = Number(c.goal_value), pct = Math.min(100, Math.round(score / goal * 100));
@@ -210,8 +209,8 @@ export async function renderChallengePage(view, ctx, id) {
   $('#rp-back', view).onclick = goBack;
   if (c.route) bindRouteCard(view, c.route, 'rp-route', ctx);
   const join = $('#rp-join', view);
-  if (join) join.onclick = async () => { join.disabled = true; const { error: e } = await supabase.from('challenge_participants').insert({ challenge_id: id, user_id: ctx.user.id }); if (e) { join.disabled = false; notify('No se pudo unir: ' + e.message); return; } notify('Ya participas en el reto.', 'success'); renderChallengePage(view, ctx, id); };
+  if (join) join.onclick = async () => { join.disabled = true; const { error: e } = await joinChallenge(id, ctx.user.id); if (e) { join.disabled = false; notify('No se pudo unir: ' + e.message); return; } notify('Ya participas en el reto.', 'success'); renderChallengePage(view, ctx, id); };
   const leave = $('#rp-leave', view);
-  if (leave) leave.onclick = async () => { if (!(await confirmDialog('¿Salir de este reto?', 'Salir'))) return; const { error: e } = await supabase.from('challenge_participants').delete().eq('challenge_id', id).eq('user_id', ctx.user.id); if (e) { notify(e.message); return; } renderChallengePage(view, ctx, id); };
+  if (leave) leave.onclick = async () => { if (!(await confirmDialog('¿Salir de este reto?', 'Salir'))) return; const { error: e } = await leaveChallenge(ctx.user.id, id); if (e) { notify(e.message); return; } renderChallengePage(view, ctx, id); };
 }
 const fmtNum = (n) => (Math.round(Number(n || 0) * 10) / 10).toLocaleString('es-BO');

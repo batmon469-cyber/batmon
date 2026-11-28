@@ -1,5 +1,5 @@
 // Estado compartido del panel.
-import { $ } from '../../supabase.js';
+import { $ } from '../core/dom.js';
 
 export const view = $('#view');
 

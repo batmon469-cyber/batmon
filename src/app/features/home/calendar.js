@@ -1,8 +1,10 @@
 // Inicio: calendario.
 import { today, iso, exerciseImgUrl, DISC, fmt, RUN_TYPE } from '../../core/common.js';
-import { runSessionOn, sessionLine } from '../coach/coach.js';
-import { esc, supabase } from '../../../supabase.js';
+import { runSessionOn, sessionLine } from '../../core/coach.js';
 import { ctx } from '../../shell/state.js';
+import { esc } from '../../core/dom.js';
+import { markEventNotificationsRead } from '../../core/notifications/data.js';
+import { unreadEventNotifications } from './data.js';
 
 export function buildUnifiedCalendar() {
   return `<section class="cal10 is-collapsed" id="cal10-widget">
@@ -320,11 +322,11 @@ export function setupUnifiedCalendar(view, clubEvents = [], agenda = {}) {
     bellBtn.classList.remove('ringing'); void bellBtn.offsetWidth; bellBtn.classList.add('ringing');
     let target = null;
     try {
-      const { data: unread = [] } = await supabase.from('event_notifications').select('id,event_id').eq('user_id', ctx.user.id).eq('is_read', false);
+      const { data: unread = [] } = await unreadEventNotifications(ctx.user.id);
       const ids = new Set(unread.map((row) => row.event_id)), pool = clubEvents.filter((ev) => ids.has(ev.id)), nowIso = today();
       const upcoming = (pool.length ? pool : clubEvents).filter((ev) => eventDateIso(ev) >= nowIso).sort((a, b) => new Date(a.event_date) - new Date(b.event_date));
       target = upcoming[0] || pool[0] || null;
-      if (unread.length) { supabase.from('event_notifications').update({ is_read: true }).eq('user_id', ctx.user.id).eq('is_read', false).then(() => {}, () => {}); bellBtn.querySelector('.cal10__bell-badge')?.remove(); bellBtn.classList.remove('has-unread'); }
+      if (unread.length) { markEventNotificationsRead(ctx.user.id); bellBtn.querySelector('.cal10__bell-badge')?.remove(); bellBtn.classList.remove('has-unread'); }
     } catch { /* sin conexión */ }
     if (target) {
       selectedIso = eventDateIso(target);

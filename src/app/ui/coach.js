@@ -1,11 +1,8 @@
 // Interfaz de los cuestionarios y planes: Running y Pliometría (datos compartidos entre ambos).
-import { closeButton } from '../../core/common.js';
-import { esc } from '../../../supabase.js';
-import { openSheet } from '../../ui/sheet.js';
-import {
-  DAYS, RUN_GOALS, PLYO_GOALS, SCIENCE, loadAthlete, saveAthlete, loadRunPlan, saveRunPlan, buildRunPlan, buildPlyoPlan, reassignPlan, planWeekIndex,
-  plyoWeekIndex, hrMax, hrRange, hasHealthFlag, jointFlag, sharedDataComplete, whenLabel, sessionLine, runLevel, plyoLevel, dayName,
-} from './coach.js';
+import { closeButton } from '../core/common.js';
+import { openSheet } from './sheet.js';
+import { esc } from '../core/dom.js';
+import { DAYS, sharedDataComplete, hasHealthFlag, SCIENCE, RUN_GOALS, buildRunPlan, hrMax, hrRange, sessionLine, loadAthlete, saveAthlete, saveRunPlan, reassignPlan, loadRunPlan, planWeekIndex, dayName, whenLabel, PLYO_GOALS, buildPlyoPlan, plyoWeekIndex, runLevel, plyoLevel, jointFlag } from '../core/coach.js';
 
 const LEVEL_ES = { novice: 'Principiante', base: 'Intermedio', intermediate: 'Avanzado', advanced: 'Avanzado' };
 const PLYO_LEVEL_ES = { novice: 'Principiante', intermediate: 'Intermedio', advanced: 'Avanzado' };
@@ -18,7 +15,6 @@ const HEALTH_Q = [
   '¿Estás embarazada o diste a luz en los últimos 6 meses?',
   '¿Hay otra razón por la que un médico te haya dicho que no hagas ejercicio?',
 ];
-
 /* ---------- utilidades ---------- */
 const getP = (o, path) => path.split('.').reduce((a, k) => (a == null ? a : a[k]), o);
 function setP(o, path, v) {
@@ -66,7 +62,6 @@ function wizard({ title, data, steps, finishLabel, onFinish }) {
   };
   draw(); return m;
 }
-
 /* ---------- pasos compartidos ---------- */
 const stepDatos = {
   title: 'Tus datos',
@@ -94,7 +89,6 @@ const summaryBox = (title, rows, extra = '') => `<div class="cw-sum"><h4>${esc(t
 const sciBlock = (key) => `<details class="cw-sci"><summary>Base científica de este plan</summary><ul>${SCIENCE[key].map((t) => `<li>${esc(t)}</li>`).join('')}</ul></details>`;
 const healthWarn = (d) => (hasHealthFlag(d) ? '<p class="cw-warn">⚠ Marcaste alguna alerta de salud. Antes de empezar consulta a tu médico. El plan se armó más conservador.</p>' : '');
 const disclaimer = '<p class="cw-note">Este plan es orientativo y no reemplaza a un profesional de la salud. Si sientes dolor, mareo o falta de aire, detente.</p>';
-
 /* ---------- RUNNING ---------- */
 function runSteps(existing) {
   return [
@@ -147,7 +141,6 @@ export async function openRunWizard(ctx, onDone) {
     },
   });
 }
-
 /* ---------- editor de la semana de running (días y horario) ---------- */
 function openRunWeekEditor(ctx, plan, onDone) {
   const d = { rp: { days: [...plan.days], longDay: plan.longDay, schedule: JSON.parse(JSON.stringify(plan.schedule || {})) } };
@@ -205,7 +198,6 @@ export async function mountRunCoach(host, ctx) {
   host.querySelector('#rc-repeat').onclick = () => { plan.shift = (plan.shift || 0) + 1; save(); };
   host.querySelector('#rc-skip').onclick = () => { plan.shift = (plan.shift || 0) - 1; save(); };
 }
-
 /* ---------- PLIOMETRÍA ---------- */
 const EQUIP = [['box', 'Cajón o banco'], ['ball', 'Balón medicinal'], ['weights', 'Mancuernas / pesa rusa'], ['bar', 'Barra'], ['cones', 'Conos / vallas']];
 const PLYO_EXP = [['never', 'Nunca he hecho saltos ni pliometría'], ['some', 'Lo he probado (menos de 6 meses)'], ['regular', 'Lo hago con regularidad (más de 6 meses)']];
