@@ -1,6 +1,6 @@
 # Diseño BATMON CROWD — Skill de diseño propia
 
-Repositorio: https://github.com/arancibiafloreserickmanuel-dotcom/batmon
+Repositorio: https://github.com/batmon469-cyber/batmon
 Archivos de estilo: `src/app/app.css` (app), `src/styles.css` y `src/app/*.js` (marcado por módulo).
 
 ## Concepto: combinamos tres estilos

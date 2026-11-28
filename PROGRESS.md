@@ -4,7 +4,7 @@ Todo vive en `D:\Erick\batmon`. Nada en C:. (`.npmrc` manda el caché de npm a `
 
 ## Stack / decisión
 Vite (JS vanilla) multipágina + `@supabase/supabase-js` directo. **Sin Prisma ni Next**: la landing ya era Vite y la seguridad
-vive en RLS de Postgres, así que no hace falta capa de servidor. Despliega en Vercel como sitio estático.
+vive en RLS de Postgres, así que no hace falta capa de servidor. Se publica en Render como sitio estático.
 Inspiración de `bjarkeef/runnr` (MIT): modelo "usuario → actividades" y dashboard (última actividad, km semanal, récords,
 historial). Reescrito, sin copiar código. Se omitió Strava/planes de entrenamiento (fuera de alcance).
 
@@ -27,7 +27,7 @@ historial). Reescrito, sin copiar código. Se omitió Strava/planes de entrenami
 
 ## ESTADO (12 nov)
 - Supabase creado (São Paulo), schema ejecutado, RLS activo, bucket receipts privado. Registro público ACTIVO (apagar cuando se registren los 10 socios).
-- Vercel: https://batmon.vercel.app (repo arancibiafloreserickmanuel-dotcom/batmon, rama main). Site URL de Supabase = esa URL.
+- Hosting (desde el 28 nov): Render, https://batmon-0504.onrender.com (repo batmon469-cyber/batmon, rama main; cada push redespliega). Build `npm ci && npm run build`, carpeta `dist`. GitHub, Supabase y Render pertenecen a la cuenta BATMON. Site URL de Supabase = esa URL. El proyecto de Vercel se eliminó.
 - Keep-alive GitHub Action cada 3 días con secrets SUPABASE_URL / SUPABASE_ANON_KEY (probado en verde).
 - QR real en public/qr-pago.webp. Landing enlaza a app.html (Entrar / Únete al Club).
 
@@ -70,7 +70,7 @@ Código hecho, **migración 0002 aún NO aplicada en Supabase** (usar PROMPT_CLA
 - Para Entrenamiento y los switches por socio también hay que aplicar `supabase/migrations/0003_training_modules.sql` después de 0002. Después importar el catálogo desde Admin → Ejercicios.
 - Para la página Admin → Módulos y el menú granular se requiere aplicar además `supabase/migrations/0004_module_controls.sql`, después de 0003.
 - Pendiente comprobación con Supabase real: registro de actividad/sesión con membresía aprobada, bloqueo con pago pendiente/rechazado, ciclo aprobar/rechazar y recuperación de contraseña.
-- Registrar cuenta admin y ejecutar el SQL de asignación de rol del paso 1 arriba; confirmar credenciales y variables de entorno en Vercel antes del despliegue.
+- Registrar cuenta admin y ejecutar el SQL de asignación de rol del paso 1 arriba; confirmar credenciales y variables de entorno en Render antes del despliegue.
 - El dataset de traducciones cubre los 61 ejercicios base; ejercicios propios se siguen nombrando por su creador.
 
 ## Correr local
