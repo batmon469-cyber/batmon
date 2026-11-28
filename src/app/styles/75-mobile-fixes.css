@@ -1,0 +1,98 @@
+/* Avisos importantes en rojo apagado (legibles en claro y oscuro) */
+.alertbox{background:#f6e4e4;border-color:#a33;color:#4a0f0f;font-size:14px;line-height:1.5}
+.alertbox a{color:#4a0f0f;font-weight:700;text-decoration:underline}
+body.appbody[data-theme="dark"] .alertbox{background:#3a1616;border-color:#8c3a3a;color:#ffdede}
+body.appbody[data-theme="dark"] .alertbox a{color:#fff}
+
+/* Selector de ruta: compacto */
+.route-picker__bar{display:block}
+.route-picker__search{display:flex;gap:6px;min-width:0}
+body.appbody .route-picker__search input{padding:7px 12px!important;min-height:0!important;height:36px!important;font-size:13px!important;border-radius:var(--radius-sm)!important;margin:0!important}
+body.appbody .route-picker__go{flex:0 0 36px;width:36px;height:36px;min-height:0;margin:0;padding:0;display:grid;place-items:center;border-radius:var(--radius-sm)}
+.route-picker__foot{display:grid;gap:6px;justify-items:center}
+.route-picker__foot b{margin:0}
+.route-picker__tools{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;width:100%}
+.route-picker__tools .btn{margin:0}
+.route-picker__foot>.btn[data-done]{width:100%}
+.rp-hit{touch-action:none;cursor:grab}
+/* El botón COMENZAR y sus iconos no se montan sobre el resto de la pantalla (menú inferior, cabecera) */
+.run-map-wrap--static:not(:has(.goal-menu-input:checked)){z-index:0;isolation:isolate}
+
+/* Registro manual compacto */
+.run-manual-fold form{display:grid;gap:8px}
+.run-manual-fold h2{display:none}
+:is(.run-manual-fold form,#manual-create,#manual-edit) .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+:is(.run-manual-fold form,#manual-create,#manual-edit) label{display:grid;gap:3px;margin:0;font-size:11px}
+body.appbody :is(.run-manual-fold form,#manual-create,#manual-edit) :is(input:not([type=file]):not([type=hidden]),select){min-height:0!important;height:34px!important;padding:0 10px!important;font-size:13px!important;border-radius:9px!important;margin:0!important}
+body.appbody :is(.run-manual-fold form,#manual-create,#manual-edit) .dd button.dd-btn{min-height:34px;height:34px;padding:0 10px;font-size:13px}
+:is(.run-manual-fold form,#manual-create,#manual-edit) .run-manual-pace{margin:0;font-size:11px}
+:is(.run-manual-fold form,#manual-create,#manual-edit) .quick-actions{margin:0;gap:8px}
+:is(.run-manual-fold form,#manual-create,#manual-edit) .quick-actions .btn{margin:0;flex:1}
+
+/* Móvil: sin rebote ni hueco al llegar al final; el menú inferior queda fijo y estable */
+html,body{overscroll-behavior-y:none}
+/* el fondo (textura y color) lo pinta el body y se extiende a todo el lienzo: html no debe tener fondo propio o queda blanco bajo el contenido */
+html{background:transparent!important;min-height:100%}
+body.appbody{min-height:100dvh}
+body.appbody .tabs.main{transform:translate3d(-50%,0,0);will-change:transform;-webkit-backface-visibility:hidden;backface-visibility:hidden;contain:layout style}
+main#view{padding-bottom:calc(128px + env(safe-area-inset-bottom))}
+/* Sin halo blanco del menú sobre las tarjetas que pasan por detrás */
+body.appbody[data-theme="light"] .tabs.main{--dock-shadow:0 8px 22px rgba(0,0,0,.20),0 1px 0 rgba(255,255,255,.5) inset}
+body.appbody[data-theme="dark"] .tabs.main{--dock-shadow:0 8px 22px rgba(0,0,0,.55),0 1px 0 rgba(255,255,255,.06) inset}
+
+/* Tarjeta del plan: no tapa el menú Esta semana / Este mes */
+#run-coach{display:block;position:relative;z-index:0;margin-bottom:6px}
+.coach-card{margin-bottom:22px}
+.run-progress .run-period{position:relative;z-index:1;padding:4px 2px 8px}
+
+/* Con ruta ya asignada, el lápiz de dibujar ruta no aparece en el mapa */
+.run-maptools.has-route #mt-draw{display:none!important}
+
+/* Revisar carrera: nada se corta en móvil */
+.run-review,.run-review *{min-width:0}
+.run-review{max-width:100%;overflow-x:clip}
+.run-review-form{padding:12px;overflow:hidden}
+.run-review-form label{display:grid;gap:3px;margin:0;font-size:11px}
+.run-review-form .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+body.appbody .run-review-form :is(input:not([type=file]):not([type=checkbox]),select,textarea){width:100%;max-width:100%;box-sizing:border-box;font-size:13px!important}
+body.appbody .run-review-form :is(input:not([type=file]):not([type=checkbox]):not([type=hidden]),select){min-height:0!important;height:36px!important;padding:0 10px!important;border-radius:9px!important}
+body.appbody .run-review-form .dd button.dd-btn{min-height:36px;height:36px;padding:0 10px;font-size:13px}
+.run-review-form input[type=file]{width:100%;max-width:100%;font-size:12px}
+.run-review-form .share-toggle>span:first-child{min-width:0;flex:1}
+.run-review-form .share-toggle small,.run-review-form .sess-media small{overflow-wrap:anywhere}
+.sess-media{margin:0;padding:10px}
+.run-review-actions{display:grid;gap:8px}
+.run-review-actions .btn{width:100%;margin:0}
+.run-review-actions .link{justify-self:center}
+.run-review-stats .card{overflow:hidden}
+.run-review-stats b{font-size:clamp(17px,5.6vw,24px)}
+.run-splits>div{grid-template-columns:1fr auto auto;gap:8px;font-size:12px}
+@media(max-width:560px){
+  .run-review-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .run-review-stats .card{padding:10px}
+  .run-review-stats span{font-size:8.5px}
+  .run-review__intro p{font-size:12px}
+  .run-map--review{height:30vh;min-height:200px}
+}
+
+.sess-media__row--solo{padding:6px 0;font-size:12px;font-weight:600}
+
+/* Tarjetas de la pantalla de preparación (ruta de hoy, mis rutas, registro manual) */
+.run-fold{margin:0 0 6px}
+.rt-prev{display:flex;align-items:center;gap:10px;font-size:13px}
+.rt-thumb{width:84px;height:46px;flex:0 0 auto;stroke:var(--ink);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;opacity:.85}
+.rt-list{display:grid;gap:6px}
+.rt-card .adm-fold__body{gap:8px}
+.rt-card>summary{grid-template-columns:auto 1fr auto;gap:1px 10px}
+.rt-card>summary .rt-thumb{grid-row:1 / span 2;width:56px;height:32px}
+.rt-card>summary b{grid-column:2;font-size:15px}
+.rt-card>summary small{grid-column:2}
+.rt-card>summary::after{grid-column:3}
+.rt-info{display:grid;gap:3px;font-size:12px;color:var(--muted)}
+.rt-info b{color:var(--ink);font-weight:600}
+.rt-info .rt-fromto{display:grid;grid-template-columns:auto 1fr;gap:2px 8px}
+.rt-map{height:200px;border-radius:var(--radius-lg);overflow:hidden;background:var(--line)}
+.rt-actions{display:flex;gap:8px;flex-wrap:wrap}.rt-actions .btn{margin:0;flex:1 1 auto}
+
+body.appbody{--lk-red:var(--danger);--lk-ring:#b0475a}
+

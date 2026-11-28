@@ -1,0 +1,138 @@
+/* Botón Me gusta animado (sin fondo): corazón + contador */
+body.appbody :is(.act-actions,.community-post-actions) .lk{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;padding:6px 10px;background:transparent!important;border:0!important;box-shadow:none!important;border-radius:0!important;color:var(--ink);cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;user-select:none}
+.lk__icon{position:relative;display:grid;place-items:center;width:26px;height:26px}
+.lk__heart{width:26px;height:26px;overflow:visible}
+.lk__outline{fill:none;stroke:var(--ink);stroke-width:2.1;stroke-linejoin:round;transition:stroke .25s ease}
+.lk[aria-pressed='true'] .lk__outline{stroke:var(--lk-red)}
+.lk__fill{fill:var(--lk-red)}
+.lk__burst{position:absolute;left:50%;top:50%;width:104px;height:104px;margin:-52px 0 0 -52px;overflow:visible;pointer-events:none}
+.lk__ring{fill:none;stroke:var(--lk-ring);stroke-width:0}
+.lk__burst line{stroke-width:3;stroke-linecap:round}
+.lk__count{display:inline-flex;font:700 16px var(--font-body);letter-spacing:-.01em;font-variant-numeric:tabular-nums;line-height:1;transition:color .3s ease}
+.lk[aria-pressed='true'] .lk__count{color:var(--lk-red)}
+.lk .slot{position:relative;display:inline-block;overflow:hidden;padding:4px 0;margin:-4px 0}
+.lk .slot>span{display:inline-block}
+.lk .slot>span+span{position:absolute;left:0;top:4px}
+body.appbody :is(.act-actions,.community-post-actions) .lk .lk__burst{width:104px;height:104px}
+body.appbody :is(.act-actions,.community-post-actions) .lk .lk__heart{width:26px;height:26px}
+
+.community-post{overflow:visible}.community-post .community-media{border-radius:var(--radius-md)}
+body.appbody .community-post-actions .lk{width:auto;justify-content:flex-start;padding:4px 8px 4px 0;min-height:40px}
+
+/* Eliminar actividad en Club: solo icono */
+body.appbody .act-del{width:34px;height:34px;min-height:0;padding:0;display:grid;place-items:center;border-radius:50%;background:transparent!important;border:0!important;box-shadow:none!important;color:var(--muted);cursor:pointer}
+body.appbody .act-del:active{color:var(--ink)}
+
+/* Icono de comentarios animado (cabecera de la actividad en Club) */
+.act-tools{display:inline-flex;align-items:center;gap:2px;margin-left:auto;align-self:flex-start}
+.talk-icon{width:22px;height:19px;display:block;overflow:visible;fill:currentColor}
+.talk-icon .tk-white{fill:var(--surface,#fff);stroke:var(--surface,#fff);stroke-width:1}
+.talk-icon *{transition:transform .3s ease-in-out}
+.act-talk:is(:hover,:active,:focus-visible) .tk-back{transform:translate(-1px,-4px) scale(.9)}
+.act-talk:is(:hover,:active,:focus-visible) .tk-front{transform:scale(1.125)}
+.act-talk:is(:hover,:active,:focus-visible) .tk-dots path{animation:tk-twinkle 2s ease-in-out alternate infinite;transform-box:fill-box;transform-origin:center}
+.act-talk:is(:hover,:active,:focus-visible) .tk-dots path:nth-child(1){animation-delay:50ms}
+.act-talk:is(:hover,:active,:focus-visible) .tk-dots path:nth-child(2){animation-delay:150ms}
+.act-talk:is(:hover,:active,:focus-visible) .tk-dots path:nth-child(3){animation-delay:250ms}
+.act-talk:is(:hover,:active,:focus-visible) .tk-dots path:nth-child(4){animation-delay:350ms}
+@keyframes tk-twinkle{0%{opacity:1;transform:scale(1)}25%{opacity:0;transform:scale(.95)}50%{opacity:1;transform:scale(1)}75%{opacity:0;transform:scale(.95)}100%{opacity:1;transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){.talk-icon *{transition:none}.act-talk .tk-dots path{animation:none!important}}
+
+/* Eliminar como icono de papelera */
+body.appbody .icon-del{width:44px;min-width:44px;padding:0;display:inline-grid;place-items:center}
+
+body.appbody .community-post-actions .icon-del{margin-left:auto;display:inline-grid;place-items:center;width:40px;height:40px;min-height:0;padding:0;color:var(--muted);background:transparent!important;border:0!important;box-shadow:none!important}
+
+/* Muro: acciones en tercios (me gusta · comentar · eliminar) */
+body.appbody .community-post-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));align-items:center;border-top:1px solid var(--line);margin-top:8px}
+body.appbody .community-post-actions>*{justify-self:stretch;display:grid;place-items:center;min-height:48px;padding:6px;border-radius:0!important;background:transparent!important;border:0!important;box-shadow:none!important;color:var(--ink);margin:0;width:auto}
+body.appbody .community-post-actions .lk{display:inline-flex;justify-content:center;width:100%;padding:6px 10px}
+body.appbody .community-post-actions .icon-del{margin-left:0;width:auto;height:auto;color:var(--ink)}
+body.appbody .community-post-actions .act-talk .talk-icon{width:24px;height:21px}
+
+/* Animación de los iconos eliminar y compartir */
+.tr-lid{transform-origin:4px 6.5px;transition:transform .35s cubic-bezier(.3,1.7,.5,1)}
+button:is(:hover,:active,:focus-visible) .tr-lid{transform:translateY(-1px) rotate(-18deg)}
+.sh-arrow{transition:transform .3s ease}
+button:is(:hover,:active,:focus-visible) .sh-arrow{animation:sh-up .7s ease-in-out infinite}
+@keyframes sh-up{0%,100%{transform:translateY(0)}45%{transform:translateY(-3px)}}
+@media (prefers-reduced-motion:reduce){.tr-lid{transition:none}button .sh-arrow{animation:none!important}}
+body.appbody .community-post-actions .act-share{display:grid;place-items:center}
+body.appbody .community-post-actions .act-share svg{width:24px;height:24px}
+
+/* Actividad en Club: fotos y mapa en un carrusel horizontal, datos debajo y descripción pequeña */
+.act-media{position:relative;margin-top:4px}
+.act-slides{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.act-slides::-webkit-scrollbar{display:none}
+.act-slide{flex:0 0 100%;scroll-snap-align:center;height:260px;display:grid}
+.act-slide img{width:100%;height:100%;object-fit:cover;display:block}
+.act-slide .act-map{height:100%;width:100%}
+.act-dots{position:absolute;left:0;right:0;bottom:8px;display:flex;justify-content:center;gap:6px;pointer-events:none}
+.act-dots i{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.55);box-shadow:0 0 3px rgba(0,0,0,.4);transition:transform .2s,background .2s}
+.act-dots i.on{background:#fff;transform:scale(1.25)}
+.act-title{margin:12px 14px 6px}
+.act-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(76px,1fr));gap:8px 12px}
+.act-stats b{font-size:15px}
+.act-desc{margin:0 14px 8px;font-size:12px;line-height:1.4;color:var(--muted);white-space:pre-wrap}
+
+/* Datos de la actividad ordenados: principales en 3 columnas, secundarios en una fila pequeña */
+.act-stats{grid-template-columns:repeat(3,1fr);gap:4px 10px;padding:0 14px 6px;text-align:center}
+.act-stats b{font-size:20px;letter-spacing:-.01em}
+.act-stats--sub{grid-template-columns:repeat(auto-fit,minmax(70px,1fr));padding-bottom:10px;border-bottom:1px solid var(--line);margin:0 14px 8px;padding-left:0;padding-right:0}
+.act-stats--sub b{font-size:13px;font-weight:600}
+.act-stats--sub small{font-size:10px}
+body.appbody .act-actions .act-talk .talk-icon{width:26px;height:22px}
+body.appbody [data-share-open]{margin-bottom:12px}
+
+/* Conteo de comentarios junto al icono */
+body.appbody :is(.act-actions,.community-post-actions) .act-talk{display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.act-count{font:700 16px var(--font-body);font-variant-numeric:tabular-nums;line-height:1}
+
+.act-foot .act-likes{margin:4px 14px 12px;font-size:13px;font-weight:600;color:var(--ink)}
+
+/* Portada de evento: fecha pequeña y título grande sobre la foto (títulos cortos) */
+.ev-card__img,.event-page__cover{position:relative}
+.ev-cover-text{position:absolute;left:0;right:0;bottom:0;display:grid;gap:2px;padding:44px 16px 14px;color:#fff;background:linear-gradient(180deg,transparent,rgba(0,0,0,.72))}
+.ev-cover-text small{font:600 11px/1.2 'IBM Plex Mono',monospace;letter-spacing:.14em}
+.ev-cover-text b{font:400 clamp(30px,9vw,44px)/1 var(--font-title);letter-spacing:.02em;text-transform:uppercase}
+/* Lugar del evento: botones de mapa */
+.event-place{display:grid;gap:10px}
+.event-place__actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.event-place__actions .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;margin:0;text-decoration:none;text-align:center}
+.event-place__actions svg{width:16px;height:16px;flex:none}
+.event-place__map{height:220px;border-radius:var(--radius-xl);overflow:hidden;background:var(--line)}
+.ef-place{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 0 10px}
+/* Página de evento: más aire entre bloques, botones y tarjetas */
+.event-page__body{gap:16px;padding:18px 4px 8px}
+.event-detail-actions{gap:12px;margin-top:2px}
+.event-detail-actions .btn{min-height:50px}
+.event-facts{gap:12px}
+.event-attendees{margin-top:4px;display:grid;gap:10px}
+.event-page .route-card{margin:0}
+.event-page__more{margin:0}
+
+/* Interruptores en modo oscuro: mismo efecto blanco y negro, con menos brillo */
+body[data-theme="dark"] .share-switch+span{--c1:#000;--bg:#c6c6c8;box-shadow:.25em .25em .5em rgba(0,0,0,.5),-.22em -.22em .5em rgba(255,255,255,.22)}
+body[data-theme="dark"] .share-switch+span i{background:var(--bg);box-shadow:.15em .15em .3em rgba(0,0,0,.35),-.1em -.1em .25em rgba(255,255,255,.2)}
+body[data-theme="dark"] .share-switch:checked+span{box-shadow:inset .2em .2em .4em rgba(0,0,0,.4),inset -.2em -.2em .4em rgba(255,255,255,.25)}
+body[data-theme="dark"] .share-switch:checked+span i{background:var(--c1);box-shadow:0 0 .6em rgba(255,255,255,.18)}
+
+/* Mis rutinas: duplicar y eliminar como iconos sin fondo */
+.plyo-routine-row__links{gap:4px;margin-top:2px}
+body.appbody .plyo-icon-btn{width:34px;height:34px;min-height:0;padding:0;display:inline-grid;place-items:center;background:transparent!important;border:0!important;box-shadow:none!important;border-radius:50%;color:var(--muted);cursor:pointer}
+body.appbody .plyo-icon-btn:active,body.appbody .plyo-icon-btn:hover{color:var(--ink)}
+
+.plyo-fold{margin:0 0 12px}
+.plyo-fold>.adm-fold__body{padding:4px 12px 12px;display:grid;gap:10px}
+.plyo-fold>.adm-fold__body>.card{margin:0}
+
+/* Fondo móvil fijo: capa del tamaño de la pantalla (no se estira con páginas largas como el perfil) */
+body.appbody{background-image:none!important;background-attachment:scroll!important}
+body.appbody::before{content:"";position:fixed;left:0;top:0;width:100%;height:100vh;height:100lvh;z-index:-1;pointer-events:none;background:url('/theme-light.png') center top/cover no-repeat}
+body.appbody[data-theme="dark"]::before{background-image:url('/theme-dark.png')}
+
+/* Fondo de escritorio (pantallas anchas): claro = textura blanca, oscuro = textura negra; el de móvil queda igual */
+@media (min-width: 900px) {
+  body.appbody::before { background-image: url('/theme-light-desktop.webp'); }
+  body.appbody[data-theme="dark"]::before { background-image: url('/theme-dark-desktop.webp'); }
+}

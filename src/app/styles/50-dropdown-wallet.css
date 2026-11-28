@@ -1,0 +1,119 @@
+/* ===== Desplegable propio (neumórfico + animado) ===== */
+.dd{position:relative;display:block;width:100%;min-width:0}
+.dd-native{position:absolute!important;inset:auto 0 0 0;width:1px!important;height:1px!important;min-height:0!important;opacity:0!important;pointer-events:none!important;margin:0!important;padding:0!important;border:0!important}
+body.appbody .dd button.dd-btn{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:46px;margin:0;padding:0 14px;border:1px solid color-mix(in srgb,var(--ink) 8%,transparent);border-radius:var(--radius-md);background:var(--button-face);color:var(--button-ink);font:600 15px var(--font-body);text-align:left;cursor:pointer;box-shadow:var(--button-shadow-active);transition:box-shadow .25s ease,background-color .25s ease,color .25s ease,transform .15s ease}
+body.appbody .dd .dd-btn:active{transform:scale(.985)}
+body.appbody .dd .dd-btn:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+body.appbody .dd.is-open .dd-btn,body.appbody .dd.has-val .dd-btn{background-color:#000!important;color:#fff!important;border-color:#000!important;box-shadow:var(--button-shadow)!important}
+body.appbody[data-theme="dark"] .dd.is-open .dd-btn,body.appbody[data-theme="dark"] .dd.has-val .dd-btn{border-color:#fff!important}
+.dd-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dd-chev{flex:0 0 auto;transition:transform .35s cubic-bezier(.22,1,.36,1.15)}
+.dd.is-open .dd-chev{transform:rotate(180deg)}
+.dd-list{position:fixed;z-index:400;margin:0;padding:6px;list-style:none;overflow-y:auto;overscroll-behavior:contain;border-radius:var(--radius-lg);border:1px solid color-mix(in srgb,var(--ink) 10%,transparent);background:var(--card-surface,#e0e0e0);color:var(--ink,#10100e);box-shadow:10px 10px 24px rgba(0,0,0,.22),-6px -6px 16px rgba(255,255,255,.35);opacity:0;transform:translateY(-8px) scale(.96);transform-origin:top center;pointer-events:none;transition:opacity .18s ease,transform .28s cubic-bezier(.22,1,.36,1.15)}
+.dd-list.up{transform-origin:bottom center;transform:translateY(8px) scale(.96)}
+.dd-list.open{opacity:1;transform:none;pointer-events:auto}
+body.appbody[data-theme="dark"] .dd-list{box-shadow:8px 8px 20px rgba(0,0,0,.6),-5px -5px 14px rgba(255,255,255,.05)}
+.dd-opt{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;padding:0 12px;border-radius:9px;font:600 15px var(--font-body);cursor:pointer;opacity:0;transform:translateY(-4px);transition:background-color .15s ease,color .15s ease}
+.dd-list.open .dd-opt{opacity:1;transform:none;transition:background-color .15s ease,color .15s ease,opacity .25s ease calc(var(--i)*22ms),transform .3s cubic-bezier(.22,1,.36,1.15) calc(var(--i)*22ms)}
+.dd-opt svg{opacity:0;flex:0 0 auto}
+.dd-opt.cur,.dd-opt:hover{background:color-mix(in srgb,var(--ink) 10%,transparent)}
+.dd-opt.sel{background:#000;color:#fff}
+.dd-opt.sel svg{opacity:1}
+.dd-opt.dis{opacity:.4;pointer-events:none}
+.dd-opt.sel.cur{background:#000}
+body.appbody[data-theme="dark"] .dd-list .dd-opt.sel{box-shadow:inset 0 0 0 1px #fff}
+.pd-f .dd{margin:0}
+@media (prefers-reduced-motion:reduce){.dd-list,.dd-opt,.dd-chev{transition:none!important}}
+
+/* Tarjetas de la billetera siempre opacas (aunque estén deshabilitadas) */
+body.appbody .payment-wallet .wallet-method,body.appbody .payment-wallet .wallet-method:disabled{opacity:1!important;filter:none!important;backdrop-filter:none!important}
+body.appbody .payment-wallet .wallet-method:disabled{cursor:default}
+
+/* Efectivo: usa la imagen del billete de 200 Bs en vez del verde */
+body.appbody .payment-wallet .method-cash{background:linear-gradient(180deg,rgba(0,0,0,.55) 0%,rgba(0,0,0,0) 38%,rgba(0,0,0,0) 58%,rgba(0,0,0,.65) 100%),url('/billete-200.webp') center/cover no-repeat!important;text-shadow:0 1px 3px rgba(0,0,0,.85)}
+.method-cash::before{display:none}
+.method-cash .method-chip{background:rgba(0,0,0,.35);border-color:#fff8}
+.cash-bill{height:auto;aspect-ratio:1500/745;padding:0;border:0;background:url('/billete-200.webp') center/cover no-repeat;box-shadow:0 8px 22px rgba(0,0,0,.3)}
+.cash-bill::before,.cash-bill::after,.cash-bill>span,.cash-bill>strong,.cash-bill>i{display:none}
+
+/* Tarjeta de crédito: número y vencimiento con espacio propio */
+.flip-card{width:min(300px,100%);height:180px}
+.credit-brand{top:16px}
+.credit-chip{top:42px}.credit-contactless{top:42px}
+.credit-number{top:82px;left:20px;right:20px;font-size:15px;letter-spacing:.06em;white-space:nowrap;text-align:left}
+.credit-date{bottom:48px;left:20px;font-size:11px}
+.credit-holder{bottom:16px;left:20px;right:60px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+@media(max-width:380px){.credit-number{font-size:13px;letter-spacing:.04em}}
+
+/* QR: la tarjeta de la billetera usa la imagen del código */
+body.appbody .payment-wallet .method-qr{background:url('/qr-tarjeta.webp') center/cover no-repeat #fff!important;color:#000;text-shadow:none;border:2px solid #000}
+.method-qr .method-top>b{padding:3px 10px;border-radius:var(--radius-xs);background:#fff;color:#000;letter-spacing:.08em}
+.method-qr .method-chip{background:#fff;color:#000;border-color:#000}
+.method-qr .method-bottom>span{align-items:flex-start;padding:5px 10px;border-radius:var(--radius-xs);background:#fff;color:#000;opacity:1}
+.method-qr .method-label{opacity:.7}
+
+/* Admin · Eventos en móvil (tarjetas y formulario de editar) */
+body.appbody #event-form{box-shadow:none!important;background:transparent!important;border:0!important;padding:0!important;display:grid;gap:6px}
+body.appbody #event-form label{display:block;margin:10px 0 2px;font:700 12px var(--font-body);letter-spacing:.04em;color:var(--muted)}
+body.appbody #event-form input:not([type=checkbox]):not([type=file]),body.appbody #event-form textarea{width:100%;min-width:0;box-sizing:border-box;min-height:46px;font-size:16px;margin:0}
+body.appbody #event-form input[type=file]{width:100%;font-size:14px}
+body.appbody #event-form .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+body.appbody #event-form .row>div{min-width:0}
+body.appbody #event-form #ef-submit{width:100%;min-height:50px;margin-top:18px!important}
+@media (max-width:600px){
+  .admin-events-header{flex-direction:column;align-items:stretch}
+  .admin-events-header .btn{width:100%;min-height:48px}
+  .admin-event-hero{flex-direction:column;gap:12px}
+  .admin-event-thumb{width:100%;height:150px;border-radius:var(--radius-lg)}
+  .admin-event-info h3{font-size:18px}
+  .admin-event-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .admin-event-actions .btn{width:100%;min-height:46px;margin:0}
+  body.appbody #event-form .row{grid-template-columns:1fr}
+  body.appbody .sheet{max-height:92dvh;overflow-y:auto}
+}
+
+/* Tarjetas de disciplinas: imagen completa (sin recortar) y toda la tarjeta es el enlace */
+.training-module-card{display:flex!important;flex-direction:column;align-items:stretch;gap:12px;min-height:0!important;padding:14px!important;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.training-module-card:active{transform:scale(.98)}
+.training-module-card__media{display:grid;place-items:center;width:100%;aspect-ratio:4/3;overflow:hidden;border-radius:var(--radius-md);background:var(--surface);box-shadow:inset 2px 2px 6px color-mix(in srgb,var(--ink) 10%,transparent),inset -2px -2px 6px color-mix(in srgb,var(--surface) 70%,transparent)}
+.training-module-card__media img{display:block;width:100%;height:100%;object-fit:contain;object-position:center;pointer-events:none}
+.training-module-card__fallback{display:none;width:44px;height:44px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.training-module-card__media.no-img .training-module-card__fallback{display:block}
+.training-module-card__arrow{display:none}
+.training-module-card__copy{padding:0 2px 2px}
+@media(max-width:520px){
+  .training-module-card{flex-direction:row;align-items:center;gap:14px;padding:12px!important}
+  .training-module-card__media{flex:0 0 42%;width:42%}
+  .training-module-card__copy{flex:1;min-width:0}
+}
+/* Las fotos son transparentes: la persona va directamente sobre la tarjeta */
+body.appbody .training-module-card__media{background:transparent!important;box-shadow:none!important;border-radius:0}
+.training-module-card__media img{filter:drop-shadow(0 8px 10px rgba(0,0,0,.22))}
+/* Orden limpio: cuadrícula uniforme sin posiciones especiales */
+body.appbody .training-hub__grid{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))!important}
+body.appbody .training-hub__grid .training-module-card{grid-column:auto!important;max-width:none!important;justify-self:stretch!important}
+
+/* ===== Inicio: tarjeta del día (scroll horizontal) ===== */
+body.appbody .day-card{position:relative;padding:0;overflow:hidden;margin:14px 0}
+.day-slides{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.day-slides::-webkit-scrollbar{display:none}
+.day-slide{position:relative;flex:0 0 100%;scroll-snap-align:center;min-height:300px;display:flex;align-items:flex-end;color:#fff;background:#1a1a1a center/cover no-repeat}
+.day-slide__body{position:relative;z-index:1;display:grid;gap:8px;width:100%;padding:18px 18px 22px;justify-items:start}
+.day-slide::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.55) 0%,rgba(0,0,0,.05) 45%,rgba(0,0,0,.7) 100%)}
+.day-slide--run{background-image:url('/dia-correr.webp');background-position:center bottom;background-size:cover}
+.day-slide--run::before{background:linear-gradient(180deg,rgba(0,0,0,.72) 0%,rgba(0,0,0,.2) 40%,rgba(0,0,0,.05) 70%,rgba(0,0,0,.55) 100%)}
+.day-slide--run .day-slide__body{align-self:stretch;align-content:space-between;grid-template-rows:auto auto auto 1fr auto}
+.day-slide--run .day-slide__body .btn,.day-slide--run .day-done{align-self:end}
+.day-slide--photo{background-image:var(--day-photo,none)}
+.day-slide--rest{background-image:url('/descanso.webp')}
+.day-slide--plain{background:linear-gradient(135deg,#2b2b2b,#101010)}
+.day-slide--plain::before{display:none}
+.day-kicker{font:700 11px var(--font-body);letter-spacing:.14em;text-transform:uppercase;opacity:.85}
+.day-slide h2{margin:0;font:400 26px/1.05 var(--font-title);text-transform:uppercase;color:#fff}
+.day-meta{margin:0;font:600 14px var(--font-body);opacity:.95}
+.day-desc{margin:0;font-size:13px;line-height:1.4;opacity:.9;max-width:34em}
+.day-done{display:inline-block;padding:8px 14px;border-radius:var(--radius-pill);background:rgba(255,255,255,.18);font:700 13px var(--font-body)}
+.day-slide .btn{box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.day-dots{position:absolute;left:0;right:0;top:10px;display:flex;justify-content:center;gap:6px;pointer-events:none}
+.day-dots i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.4);transition:width .2s,background .2s}
+.day-dots i.on{width:20px;border-radius:var(--radius-pill);background:#fff}

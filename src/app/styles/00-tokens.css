@@ -1,0 +1,83 @@
+/* ============================================================================
+   VARIABLES ÚNICAS DE DISEÑO
+   Para cambiar el aspecto de toda la app se cambia AQUÍ un valor, no en cada regla.
+   ========================================================================== */
+
+:root{
+  /* Tipografías */
+  --font-title:Anton,sans-serif;
+  --font-body:Inter,sans-serif;
+
+  /* Escala de esquinas */
+  --radius-xs:8px;
+  --radius-sm:10px;
+  --radius-md:12px;
+  --radius-lg:14px;
+  --radius-xl:16px;
+  --radius-2xl:18px;
+  --radius-3xl:20px;
+  --radius-pill:99px;
+
+  /* Rojo apagado para avisos */
+  --danger:#a3162e;
+  --danger-strong:#7d1226;
+
+  /* Cards */
+  --card-pad:16px;      /* aire interior */
+  --card-gap:12px;      /* separación entre cards */
+
+  /* Botones */
+  --control-radius:8px;
+
+  /* Botón Volver / Cerrar */
+  --back-height:26px;
+  --back-icon:20px;
+  --back-font:8px;
+  --back-radius:8px;
+}
+
+/* Igual en claro y oscuro */
+body.appbody[data-theme="light"],
+body.appbody[data-theme="dark"]{
+  --card-radius:16px;
+  --card-shadow:var(--card-shadow-a),var(--card-shadow-b);
+  --card-border-color:color-mix(in srgb,var(--ink) 8%,transparent);
+}
+
+/* Modo claro */
+body.appbody[data-theme="light"]{
+  --surface:#fff;
+  --ink:#10100e;
+  --muted:#52524d;
+  --line:#deded8;
+  --card-surface:#e0e0e0;
+  --card-shadow-a:0 4px 14px rgb(0 0 0/.09);
+  --card-shadow-b:0 1px 3px rgb(0 0 0/.07);
+  --button-face:#e8e8e8;
+  --button-ink:#090909;
+  --button-border:#e8e8e8;
+  --button-shadow:6px 6px 12px #c5c5c5,-6px -6px 12px #fff;
+  --button-shadow-active:inset 4px 4px 12px #c5c5c5,inset -4px -4px 12px #fff;
+  --back-sweep:#090909;
+  --back-sweep-icon:#fff;
+}
+
+/* Modo oscuro */
+body.appbody[data-theme="dark"]{
+  --surface:#101010;
+  --ink:#f4f4f2;
+  --muted:#c1c1bd;
+  --line:#484846;
+  --card-surface:#212121;
+  --card-shadow-a:0 4px 14px rgb(0 0 0/.45);
+  --card-shadow-b:0 1px 3px rgb(0 0 0/.4);
+  --button-face:#212121;
+  --button-ink:#fff;
+  --button-border:#212121;
+  --button-shadow:6px 6px 12px #000,-6px -6px 12px #2f2f2f;
+  --button-shadow-active:inset 4px 4px 12px #000,inset -4px -4px 12px #1f1f1f;
+  --back-sweep:#fff;
+  --back-sweep-icon:#090909;
+  --lk-red:#c0273f;
+  --lk-ring:#d0596c;
+}

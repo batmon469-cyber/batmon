@@ -1,6 +1,6 @@
 import test, { afterEach, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { createRunningTracker, distanceBetween } from '../src/app/running-tracker.js';
+import { createRunningTracker, distanceBetween } from '../src/app/features/running/running-tracker.js';
 
 const descriptors = {};
 const saved = {};

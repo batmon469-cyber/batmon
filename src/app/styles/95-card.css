@@ -1,0 +1,8 @@
+/* Componente: card. Radio, sombra, borde y aire salen de 00-tokens.css.
+   Para que un bloque nuevo se vea como card basta con ponerle class="card". */
+body.appbody .card{border-radius:var(--card-radius);background-color:var(--card-surface);box-shadow:var(--card-shadow);border-color:var(--card-border-color)}
+/* Todas las cards: mismo radio, borde y sombra en claro y oscuro */
+body.appbody :is(.cal10,.event-facts div,.event-page__extra,.event-detail-desc,.event-detail-info-card,.plyo-plan-card,.pf-chart,.pf-streak>div,.pf-tile,.share-box,.cw-saved,.cw-sum){border-radius:var(--card-radius)!important;border:1px solid var(--card-border-color)!important}
+body.appbody :is(.cal10,.event-detail-desc,.event-detail-info-card,.plyo-plan-card,.share-box){box-shadow:var(--card-shadow)}
+body.appbody :is(.plyo-plan-card,.share-box){background-color:var(--card-surface)}
+body.appbody .pf-tile.on{border-color:color-mix(in srgb,var(--ink) 45%,transparent)!important}

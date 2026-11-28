@@ -1,0 +1,225 @@
+/* ---------- Running: pantalla de carrera ---------- */
+/* El modo "pantalla completa" solo aplica al contador mientras corres: sin dock, sin cabecera. */
+body.run-takeover .tabs.main{display:none}
+body.run-takeover .run-module__head{display:none}
+
+/* Pestañas en píldora, con inputs de radio reales (igual mecánica que el diseño de referencia). */
+.running-pages.tabs-pill{position:relative;display:flex;width:min(320px,100%);margin:0 auto 14px;padding:3px;border-radius:var(--radius-pill);background:color-mix(in srgb,var(--ink) 8%,var(--surface))}
+.tabs-pill__input{position:absolute;width:0;height:0;opacity:0;pointer-events:none}
+.tabs-pill__label{position:relative;z-index:2;flex:1;display:flex;align-items:center;justify-content:center;min-height:36px;border-radius:var(--radius-pill);color:var(--muted);font-family:var(--font-body);font-size:12px;font-weight:600;cursor:pointer}
+.tabs-pill__input:checked + .tabs-pill__label{color:var(--ink)}
+.tabs-pill__indicator{position:absolute;top:3px;left:3px;bottom:3px;width:calc(33.333% - 2px);z-index:1;border-radius:var(--radius-pill);background:var(--surface);box-shadow:0 2px 8px #0002;transition:transform .25s cubic-bezier(.4,0,.2,1)}
+.tabs-pill__input:nth-of-type(1):checked ~ .tabs-pill__indicator{transform:translateX(0)}
+.tabs-pill__input:nth-of-type(2):checked ~ .tabs-pill__indicator{transform:translateX(100%)}
+.tabs-pill__input:nth-of-type(3):checked ~ .tabs-pill__indicator{transform:translateX(200%)}
+
+/* Mapa contenido (no a pantalla completa): tarjeta con alto limitado, sin borde, desvanecido suave y acotado. */
+.run-prep-card{display:grid;gap:12px}
+.run-map-wrap--boxed{position:relative;overflow:hidden;height:min(84vh,860px);min-height:520px;border:0;border-radius:0;background:transparent}
+.run-map--boxed{position:absolute;inset:0;width:100%;height:100%;min-height:0;-webkit-mask-image:linear-gradient(to right,transparent 0,#000 16%,#000 84%,transparent 100%),linear-gradient(to bottom,transparent 0,#000 18%,#000 82%,transparent 100%);mask-image:linear-gradient(to right,transparent 0,#000 16%,#000 84%,transparent 100%),linear-gradient(to bottom,transparent 0,#000 18%,#000 82%,transparent 100%);-webkit-mask-composite:source-in;mask-composite:intersect}
+.run-map__fade--soft{display:none;position:absolute;inset:0;z-index:400;pointer-events:none;background:linear-gradient(to bottom,var(--surface) 0%,color-mix(in srgb,var(--surface) 55%,transparent) 14%,transparent 34%,transparent 78%,color-mix(in srgb,var(--surface) 70%,transparent) 100%)}
+.run-prep-overlay{position:absolute;left:0;right:0;bottom:15%;z-index:500;display:grid;justify-items:center;gap:10px;padding:0 10px}
+.run-prep-controls{display:flex;align-items:center;justify-content:center;gap:22px}
+
+/* Los iconos de al lado (ajustes) son solo iconos: sin fondo ni borde de botón. */
+.run-icon-btn{display:grid;place-items:center;width:30px;height:30px;min-width:0;min-height:0;padding:0;flex:0 0 auto;border:0;background:transparent;color:var(--ink)}
+.run-icon-btn svg{width:26px;height:26px;stroke-width:2.4;filter:drop-shadow(0 0 3px color-mix(in srgb,var(--surface) 80%,transparent)) drop-shadow(0 1px 2px rgba(0,0,0,.25))}
+
+.run-circle-btn{display:grid;place-items:center;width:48px;height:48px;flex:0 0 auto;border:0;border-radius:50%;background:color-mix(in srgb,var(--ink) 10%,var(--surface));color:var(--ink);font-size:18px;box-shadow:0 2px 10px #0002}
+.run-circle-btn--start{width:116px;height:116px;min-width:116px;min-height:116px;aspect-ratio:1/1;padding:0;border-radius:50%!important;overflow:hidden;background:radial-gradient(circle at 32% 26%,#2b2b2b,#000 70%);color:#fff!important;font:700 14px var(--font-body);letter-spacing:.04em;box-shadow:0 10px 24px #00000055,inset 0 1px 0 #ffffff22}
+.run-circle-btn--start:active{transform:scale(.96)}
+.run-circle-btn--ghost{background:transparent;border:1px solid var(--line)}
+
+.run-manual-card{margin:0}
+.run-manual-card>summary{padding:14px;border:1px solid var(--line);border-radius:var(--card-radius,14px);cursor:pointer;font-weight:700}
+.run-manual-card[open]>summary{border-radius:var(--card-radius,14px) var(--card-radius,14px) 0 0;border-bottom:0}
+.run-manual-card form{padding:16px;border:1px solid var(--line);border-top:0;border-radius:0 0 var(--card-radius,14px) var(--card-radius,14px)}
+
+/* ---------- Menú radial del objetivo: misma mecánica que el código de referencia (anillo + :has()), con nuestros iconos ---------- */
+@property --selected-angle{syntax:'<angle>';inherits:true;initial-value:0deg}
+.goal-radial{--options:3;--selected:1;--col-ring:color-mix(in srgb,var(--ink) 4%,var(--surface));--col-accent:#111;--col-btn-close:color-mix(in srgb,var(--ink) 18%,var(--surface));--icon-col:color-mix(in srgb,var(--ink) 72%,var(--surface));--button-size:36px;--ring-thickness:34px;--ring-dist:6px;--option-size:34px;--icon-size:20px;--duration:.5s;--easing:cubic-bezier(.22,1,.36,1.15);--ring-radius:calc(var(--button-size) / 2 + var(--ring-dist) + var(--ring-thickness) / 2);--outer-radius:calc(var(--button-size) / 2 + var(--ring-dist) + var(--ring-thickness));--selected-angle:calc(360deg / var(--options) * (var(--selected) - 1));--shift:0px;--lift:0px;position:relative;width:var(--button-size);height:var(--button-size);isolation:isolate;transform:translate(var(--shift),var(--lift));transition:transform var(--duration) var(--easing)}
+.goal-radial:has(.goal-menu-input:checked){--lift:-34px;filter:drop-shadow(0 6px 2px #0001) drop-shadow(0 12px 12px #0001)}
+.goal-btn{position:relative;width:100%;height:100%;border-radius:50%;background:transparent;color:var(--ink);display:flex;align-items:center;justify-content:center;z-index:2;transition:background-color .3s ease}
+.goal-btn-icon,.goal-btn-x{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;transition:opacity .25s ease}
+.goal-btn-icon svg{width:26px;height:26px;stroke-width:2.2;filter:drop-shadow(0 0 3px color-mix(in srgb,var(--surface) 80%,transparent)) drop-shadow(0 1px 2px rgba(0,0,0,.25))}
+.goal-btn-x{opacity:0;color:#fff}.goal-btn-x svg{width:60%;height:60%}
+.goal-menu-input::before,.goal-menu-input::after{content:none!important;display:none!important}
+.goal-menu-input{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;opacity:0!important;appearance:none;-webkit-appearance:none;border:0!important;background:none!important;box-shadow:none!important;outline:0;border-radius:50%;cursor:pointer}
+.goal-radial:has(.goal-menu-input:checked) .goal-btn{background:radial-gradient(circle at 32% 26%,#2b2b2b,#000 70%);box-shadow:0 4px 10px #0004,inset 0 1px 0 #ffffff22}
+.goal-radial:has(.goal-menu-input:checked) .goal-btn-icon{opacity:0}
+.goal-radial:has(.goal-menu-input:checked) .goal-btn-x{opacity:1}
+.goal-btn-x .morph-line{transition:d .45s cubic-bezier(.22,1,.36,1),opacity .2s ease}
+.goal-radial:has(.goal-menu-input:checked) .goal-btn-x .top{d:path("M6 6 L18 18")}
+.goal-radial:has(.goal-menu-input:checked) .goal-btn-x .middle{d:path("M12 12 L12 12");opacity:0}
+.goal-radial:has(.goal-menu-input:checked) .goal-btn-x .bottom{d:path("M6 18 L18 6")}
+.goal-options{position:absolute;inset:calc(-1 * (var(--ring-thickness) + var(--ring-dist)));border-radius:50%;z-index:1;pointer-events:none}
+.goal-option{position:absolute;left:50%;top:50%;width:var(--option-size);height:var(--option-size);display:flex;align-items:center;justify-content:center;border-radius:50%;cursor:pointer;opacity:0;pointer-events:none;transform:translate(-50%,-50%) rotate(calc(360deg / var(--options) * (var(--i) - 1))) translateY(0);transition:transform var(--duration) var(--easing),opacity .25s ease;transition-delay:calc(var(--i) * .025s)}
+.goal-option-input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.goal-option-inner{position:relative;display:flex;align-items:center;justify-content:center;width:100%;height:100%;transform:rotate(calc(-360deg / var(--options) * (var(--i) - 1)));pointer-events:none}
+.goal-option-inner svg{display:block;width:var(--icon-size);height:var(--icon-size);flex-shrink:0;stroke-width:1.5;color:var(--icon-col);transition:color .25s ease}
+.goal-option:not(:has(.goal-option-input:checked)):hover .goal-option-inner svg{color:var(--ink)}
+.goal-option:has(.goal-option-input:checked) .goal-option-inner svg{color:#fff!important;stroke-width:1.8}
+.goal-option:has(.goal-option-input:focus-visible){outline:2px solid var(--col-accent);outline-offset:3px}
+/* Nombres curvados alrededor del anillo, cada uno rodeando a su icono. */
+.goal-arcs{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);overflow:visible;pointer-events:none;z-index:3;opacity:0;transition:opacity .3s ease .12s}
+.goal-radial:has(.goal-menu-input:checked) .goal-arcs{opacity:1}
+.goal-arc-bg{fill:none;stroke:#fff;stroke-width:22px;stroke-linecap:round;filter:drop-shadow(0 2px 4px #0003);transition:stroke .2s ease}
+.goal-arc-text{font:600 12px var(--font-body);fill:#111;letter-spacing:.02em;transition:fill .2s ease}
+.goal-arc.is-active .goal-arc-bg{stroke:#111}
+.goal-arc.is-active .goal-arc-text{fill:#fff;font-weight:700}
+.goal-menu-ring{position:absolute;inset:calc(-1 * (var(--ring-thickness) + var(--ring-dist)));z-index:-1;border-radius:50%;background:radial-gradient(circle at 50% -100%,#7f8f9b66 0%,#0001 75%),var(--col-ring);mask:radial-gradient(circle,#0000 calc(var(--button-size) / 2 + var(--ring-dist)),#000 calc(var(--button-size) / 2 + var(--ring-dist) + 1px),#000 calc(var(--outer-radius) - 1px),#0000 var(--outer-radius));transform:scale(0);opacity:0;transition:transform var(--duration) var(--easing),opacity .3s ease}
+.goal-selector-light{position:absolute;inset:calc(-1 * (var(--ring-thickness) + var(--ring-dist)));z-index:-1;border-radius:50%;background-image:conic-gradient(from calc(-180deg / var(--options)),#0000 0deg,var(--col-accent) 1deg,var(--col-accent) calc(360deg / var(--options) - 1deg),#0000 calc(360deg / var(--options)));mask:radial-gradient(circle,#0000 calc(var(--button-size) / 2 + var(--ring-dist)),#000 calc(var(--button-size) / 2 + var(--ring-dist) + 1px),#000 calc(var(--outer-radius) - 1px),#0000 var(--outer-radius));transform:rotate(var(--selected-angle)) scale(0);opacity:0;transition:transform var(--duration) var(--easing),opacity .3s ease}
+.goal-radial:has(.goal-menu-input:checked) .goal-menu-ring{transform:scale(1);opacity:1}
+.goal-radial:has(.goal-menu-input:checked) .goal-selector-light{transform:rotate(var(--selected-angle)) scale(1);opacity:1}
+.goal-radial:has(.goal-menu-input:checked) .goal-option{opacity:1;pointer-events:auto;transform:translate(-50%,-50%) rotate(calc(360deg / var(--options) * (var(--i) - 1))) translateY(calc(-1 * var(--ring-radius)))}
+.goal-radial:not(:has(.goal-menu-input:checked)) .goal-option{transition-delay:0ms}
+/* Con el menú abierto, ajustes y COMENZAR se atenúan para que no se tapen. */
+.run-prep-controls>*{transition:opacity .25s ease}
+.run-prep-controls:has(.goal-menu-input:checked)>:not(.goal-radial){opacity:0;pointer-events:none}
+
+/* ---------- Contador a pantalla completa (solo mientras corres) ---------- */
+.run-counter-stage{position:fixed;inset:0;z-index:5;background:var(--surface)}
+.run-swipe{position:absolute;inset:0;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.run-swipe::-webkit-scrollbar{display:none}
+.run-swipe__panel{flex:0 0 100%;scroll-snap-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;overflow-y:auto}
+.run-swipe__panel--config{align-items:stretch;justify-content:flex-start;padding-top:calc(env(safe-area-inset-top) + 24px)}
+.run-swipe__panel--config h3,.run-swipe__panel--stats h3{margin:0 0 4px;align-self:flex-start}
+.run-swipe__panel--config .run-discard{align-self:center;margin-top:14px}
+.run-swipe__panel--map{align-items:stretch;justify-content:flex-start;gap:12px;padding:calc(env(safe-area-inset-top) + 16px) 16px 16px}
+.run-map-wrap--flex{height:min(60vh,520px);min-height:280px;flex:0 0 auto}
+.run-map-keystats{display:flex;justify-content:space-around;text-align:center}
+.run-map-keystats b{display:block;font:400 18px var(--font-title)}
+.run-map-keystats span{font-size:9px;color:var(--muted);text-transform:uppercase}
+.run-counter{display:flex;align-items:baseline;gap:8px}
+.run-counter b{font:400 clamp(64px,20vw,110px) var(--font-title);line-height:.9;color:var(--ink)}
+.run-counter>span{font-size:16px;color:var(--muted);text-transform:uppercase}
+.run-counter-sub{display:flex;gap:28px;margin-top:4px}
+.run-counter-sub div{text-align:center}
+.run-counter-sub b{display:block;font:400 20px var(--font-title)}
+.run-counter-sub span{font-size:10px;color:var(--muted);text-transform:uppercase}
+.run-swipe-table{width:100%;border-collapse:collapse}
+.run-swipe-table td{padding:10px 0;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+.run-swipe-table td:last-child{text-align:right;color:var(--ink)}
+.run-swipe-table b{font:400 18px var(--font-title)}
+.run-swipe-dots{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 10px);transform:translateX(-50%);z-index:500;display:flex;gap:6px;pointer-events:none}
+.run-swipe-dots i{width:6px;height:6px;border-radius:50%;background:color-mix(in srgb,var(--ink) 25%,transparent)}
+.run-swipe-dots i.on{background:var(--ink)}
+
+/* ---------- Pausa: mapa contenido + datos reales, sin controles de música ---------- */
+.run-paused{display:grid;gap:12px}
+.run-paused-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;text-align:center}
+.run-paused-stats b{display:block;font:400 clamp(16px,4vw,22px) var(--font-title)}
+.run-paused-stats span{font-size:9px;color:var(--muted);text-transform:uppercase}
+.run-paused-actions{display:flex;align-items:center;justify-content:center;gap:20px}
+.run-map-hidden{color:var(--muted);text-align:center;padding:24px}
+
+.run-countdown{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:var(--surface);color:var(--ink);font:400 min(40vw,220px) var(--font-title)}
+
+@media(max-width:560px){.run-map-wrap--boxed{height:min(70vh,600px);min-height:460px}.run-circle-btn--start{width:100px;height:100px;min-width:100px;min-height:100px;font-size:12px}.run-counter b{font-size:clamp(52px,18vw,86px)}.run-paused-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.run-map-wrap--flex{height:min(50vh,420px)}}
+@media(prefers-reduced-motion:reduce){.tabs-pill__indicator,.goal-radial *{transition:none}}
+
+.run-circle-btn--start span{color:#fff;display:block;line-height:1}
+
+/* Iconos del menú de objetivo: 5px más arriba (el contenedor interno ya está derecho). */
+.goal-option-inner svg{transform:translateY(-5px)}
+/* Ajuste por icono (suma al desplazamiento base de 5px): Libre +5, Distancia +5, Duración +8. */
+.goal-option:nth-child(1) .goal-option-inner svg{transform:translateY(-10px)}
+.goal-option:nth-child(2) .goal-option-inner svg{transform:translateY(-10px)}
+.goal-option:nth-child(3) .goal-option-inner svg{transform:translateY(-13px)}
+
+/* El modal de objetivo aparece con un fundido y un ligero deslizamiento hacia arriba. */
+@keyframes runDlgIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+dialog.run-detail-dialog[open]{animation:runDlgIn .32s cubic-bezier(.22,1,.36,1)}
+dialog.run-detail-dialog[open]::backdrop{animation:runDlgFade .32s ease}
+@keyframes runDlgFade{from{opacity:0}to{opacity:1}}
+
+/* Panel de objetivo: queda encima del menú radial, sin tapar sus opciones, y su contenido cambia con la opción elegida. */
+.goal-panel{position:absolute;left:50%;bottom:calc(100% + 96px);transform:translateX(-50%);width:min(300px,calc(100vw - 32px));display:grid;gap:10px;padding:14px;border-radius:var(--radius-xl);background:var(--surface);color:var(--ink);box-shadow:0 10px 30px #0003;z-index:5}
+.goal-panel[hidden]{display:none}
+.goal-panel.is-swap{animation:goalPanelSwap .28s cubic-bezier(.22,1,.36,1)}
+@keyframes goalPanelSwap{from{opacity:0;transform:translateX(-50%) translateY(8px)}to{opacity:1;transform:translateX(-50%)}}
+.goal-panel__title{font-size:14px}
+.goal-panel__hint{margin:0;color:var(--muted);font-size:13px}
+.goal-panel label{display:grid;gap:6px;font-size:12px;color:var(--muted)}
+.goal-panel input{width:100%}
+
+/* Fondo oscuro detrás del menú de objetivo, como el de un modal: solo oscurece lo de atrás. */
+.goal-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.6);opacity:0;pointer-events:none;transition:opacity .3s ease;z-index:0}
+.run-prep-overlay:has(.goal-menu-input:checked) .goal-backdrop{opacity:1;pointer-events:auto}
+.run-prep-controls{position:relative;z-index:2}
+
+/* Icono de objetivo (cerrado): mismo tratamiento exacto que el icono de ajustes (trazo, tamaño y halo). */
+.goal-btn-icon svg{width:26px;height:26px;stroke-width:2.4;filter:drop-shadow(0 0 3px color-mix(in srgb,var(--surface) 80%,transparent)) drop-shadow(0 1px 2px rgba(0,0,0,.25))}
+
+/* Los nombres del menú reciben el toque (antes lo dejaban pasar al fondo y cerraban el menú). */
+.goal-radial:has(.goal-menu-input:checked) .goal-arc{pointer-events:auto;cursor:pointer}
+
+/* Contenedor igual para ajustes y objetivo: círculo translúcido ajustado al icono. */
+.run-icon-btn,.goal-radial:not(:has(.goal-menu-input:checked)) .goal-btn{width:38px;height:38px;border-radius:var(--radius-sm);background:linear-gradient(180deg,rgba(255,255,255,.55),rgba(255,255,255,0) 55%),color-mix(in srgb,var(--ink) 8%,var(--surface));border:0;box-shadow:0 1px 1px rgba(0,0,0,.10),0 3px 8px rgba(0,0,0,.18),inset 0 1px 0 rgba(255,255,255,.85),inset 0 -2px 3px rgba(0,0,0,.07);-webkit-backdrop-filter:none;backdrop-filter:none}
+.run-icon-btn svg,.goal-btn-icon svg{width:22px;height:22px}
+
+.run-icon-btn svg,.goal-btn-icon svg{filter:none}
+
+/* Botón de volver dentro de Running: fila propia, sin pegarse al título; oculto mientras corres a pantalla completa. */
+.run-module>.training-back-button{justify-self:start;margin:0 0 4px}
+.run-module__head{padding-top:2px}
+body.run-takeover .run-module>.training-back-button{display:none}
+
+.module-back{margin:0 0 12px}
+
+/* Pantalla de preparación: mapa estático (sin zoom ni arrastre) y alto ajustado para que todo quepa sin scroll. */
+.run-map--static{pointer-events:none}
+.run-map-wrap--static{height:clamp(240px,calc(100dvh - 385px),560px);min-height:0}
+.run-map-wrap--static .run-prep-overlay{bottom:6%}
+.run-map-wrap--static .goal-panel{bottom:calc(100% + 60px)}
+@media(max-width:560px){.run-map-wrap--boxed.run-map-wrap--static{height:clamp(240px,calc(100dvh - 385px),560px);min-height:0}}
+
+/* Menú Correr / Progreso / Historial: más bajo (menos alto vertical). */
+.running-pages.tabs-pill{padding:2px;margin:0 auto 8px;width:min(300px,100%)}
+.running-pages.tabs-pill .tabs-pill__label{min-height:26px;height:26px;padding:0;margin:0;line-height:1;font-size:12px}
+.running-pages.tabs-pill .tabs-pill__indicator{top:2px;bottom:2px;left:2px;width:calc(33.333% - 1.4px)}
+
+/* Progreso: todo compacto para que entre en una pantalla sin barra de scroll. */
+.run-progress{gap:8px}
+.run-progress .run-period button{padding:6px 12px;font-size:12px}
+.run-progress .run-progress__stats{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.run-progress .run-progress__stats .card{padding:8px 6px;gap:3px;text-align:center}
+.run-progress .run-progress__stats b{font-size:clamp(15px,4.6vw,20px)}
+.run-progress .run-progress__stats span{font-size:8px;letter-spacing:.02em}
+.run-progress>.card{padding:10px 12px;margin:0}
+.run-progress .run-records h2,.run-progress .run-weekly h2{margin:0 0 4px;font-size:14px}
+.run-progress .run-records>div{padding:5px 0;gap:8px;font-size:11px}
+.run-progress .run-weekly__chart{height:clamp(90px,calc(100dvh - 665px),170px)}
+.run-progress .run-weekly__bar{padding:2px 1px;gap:3px}
+
+/* Cuenta atrás: "¡Vamos!" cabe completo en pantalla. */
+.run-countdown.is-go{font-size:min(22vw,120px);white-space:nowrap;padding:0 12px;text-align:center}
+
+/* Contador en curso (estilo Nike Run): ritmo / PPM / tiempo arriba, kilómetros en grande al centro y botones abajo. */
+.run-swipe__panel--counter{justify-content:space-between;align-items:stretch;gap:0;padding:calc(env(safe-area-inset-top) + 36px) 18px calc(env(safe-area-inset-bottom) + 44px)}
+.run-counter-top{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
+.run-counter-top b{display:block;font:800 clamp(24px,7.5vw,34px)/1.05 var(--font-body);color:var(--ink);letter-spacing:-.02em}
+.run-counter-top span{display:block;margin-top:4px;font:600 clamp(13px,3.6vw,16px) var(--font-body);color:var(--muted)}
+.run-counter-main{display:grid;justify-items:center;gap:6px}
+.run-counter-main .run-counter{display:block}
+.run-counter-main .run-counter b{font:italic 900 clamp(92px,30vw,150px)/.9 var(--font-body);letter-spacing:-.04em;color:var(--ink)}
+.run-counter-unit{font:600 clamp(15px,4.2vw,19px) var(--font-body);color:var(--muted)}
+.run-counter-bottom{display:grid;justify-items:center;gap:6px}
+.run-counter-bottom .run-actions{display:flex;justify-content:center;align-items:flex-start;gap:34px;margin:0}
+.run-action{display:grid;justify-items:center;gap:8px}
+.run-action>span{font:600 12px var(--font-body);color:var(--muted)}
+.run-circle-btn--big{width:84px;height:84px;min-width:84px;min-height:84px;aspect-ratio:1/1;padding:0;border-radius:50%!important;background:radial-gradient(circle at 32% 26%,#2b2b2b,#000 70%);color:#fff;box-shadow:0 10px 24px #00000055,inset 0 1px 0 #ffffff22}
+.run-circle-btn--big svg{width:30px;height:30px}
+.run-circle-btn--big.run-circle-btn--outline{background:transparent;color:var(--ink);border:2px solid var(--ink);box-shadow:none}
+.run-circle-btn--big:active{transform:scale(.96)}
+
+/* Parciales: ocupa toda la pantalla; título arriba, filas repartidas por igual y nota abajo. */
+.run-swipe__panel--stats{align-items:stretch;justify-content:flex-start;gap:0;padding:calc(env(safe-area-inset-top) + 36px) 20px calc(env(safe-area-inset-bottom) + 44px)}
+.run-swipe__panel--stats h3{margin:0 0 12px;font:800 clamp(22px,6vw,28px) var(--font-body);letter-spacing:-.02em}
+.run-stat-rows{flex:1;display:flex;flex-direction:column;min-height:0}
+.run-stat-row{flex:1;display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--line)}
+.run-stat-row span{font:600 clamp(14px,4vw,17px) var(--font-body);color:var(--muted)}
+.run-stat-row b{font:800 clamp(20px,6vw,28px) var(--font-body);color:var(--ink);text-align:right;letter-spacing:-.01em}
+.run-swipe__panel--stats .run-note{margin:10px 0 0;text-align:left}
+.run-circle-btn--big:not(.run-circle-btn--outline){color:#fff!important}
+.run-circle-btn--big:not(.run-circle-btn--outline) svg,.run-circle-btn--big:not(.run-circle-btn--outline) svg rect{fill:#fff!important;color:#fff!important}

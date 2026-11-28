@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --test tests/architecture.test.js tests/running-tracker.test.js",
+    "check": "node --test tests/architecture.test.js && vite build"
   },
   "keywords": [
     "webgl",
