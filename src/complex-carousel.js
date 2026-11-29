@@ -51,8 +51,6 @@ export function mountComplexCarousel() {
   let lastFrame = 0;
   let destroyed = false;
   let drag = null;
-  let lastPointerMove = 0;
-  let latestPointerDelta = 0;
   let suppressPointerClick = false;
   let imageRecords = [];
   const raycaster = new Raycaster();
@@ -235,38 +233,6 @@ export function mountComplexCarousel() {
     lastFrame = 0;
   }
 
-  function worldUnitsPerPixel() {
-    return (halfW * 2) / Math.max(1, root.clientWidth);
-  }
-
-  function moveByPixels(deltaPixels, passVerticalRemainderToPage = false) {
-    const start = targetOffset;
-    const unitsPerPixel = worldUnitsPerPixel();
-    const next = clampOffset(start + deltaPixels * unitsPerPixel);
-    targetOffset = next;
-    if (passVerticalRemainderToPage && unitsPerPixel > 0) {
-      const consumedPixels = (next - start) / unitsPerPixel;
-      const remainder = deltaPixels - consumedPixels;
-      if (Math.abs(remainder) > 0.5) window.scrollBy(0, remainder);
-    }
-    return Math.abs(next - start) > 0.001;
-  }
-
-  function onWheel(event) {
-    if (event.ctrlKey) return;
-    let dx = event.deltaX;
-    let dy = event.deltaY;
-    if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) { dx *= 16; dy *= 16; }
-    else if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) { dx *= root.clientWidth; dy *= root.clientHeight; }
-    const dominant = Math.abs(dx) > Math.abs(dy) ? dx : dy;
-    if (!dominant) return;
-    // El scroll vertical de la página conduce el carrusel fijado al runway;
-    // rueda horizontal o trackpad horizontal mantiene el control directo.
-    if (Math.abs(dy) >= Math.abs(dx)) return;
-    if (!moveByPixels(dominant * 0.8)) return;
-    event.preventDefault();
-  }
-
   function onPageScroll() {
     if (!scrollTrack || !cards.length) return;
     const trackRect = scrollTrack.getBoundingClientRect();
@@ -285,59 +251,25 @@ export function mountComplexCarousel() {
     return hit?.object.userData.index;
   }
 
+  // El gesto horizontal lo convierte en bajada scroll-guia.js; aquí solo se detecta el toque sobre una foto.
   function onPointerDown(event) {
     if (event.target.closest('button')) return;
-    drag = { id: event.pointerId, pointerType: event.pointerType, x: event.clientX, y: event.clientY, lastX: event.clientX, lastY: event.clientY, moved: false, axis: null };
-    latestPointerDelta = 0;
-    lastPointerMove = performance.now();
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
   }
 
   function onPointerMove(event) {
     if (!drag || drag.id !== event.pointerId) return;
-    const dx = event.clientX - drag.x;
-    const dy = event.clientY - drag.y;
-    if (!drag.moved && Math.max(Math.abs(dx), Math.abs(dy)) > 6) {
-      const axis = Math.abs(dy) > Math.abs(dx) ? 'y' : 'x';
-      // El gesto vertical táctil queda al navegador: su scroll mueve el carrusel
-      // dentro del tramo sticky y conserva el desplazamiento fluido de la página.
-      if (axis === 'y' && drag.pointerType === 'touch' && mobileViewport.matches) {
-        drag = null;
-        return;
-      }
-      // A mouse drag has no native page-scroll gesture; ignore vertical drags.
-    // The vertical page scroll now drives the pinned track; touch keeps its
-    // native vertical gesture and horizontal swipe remains directly draggable.
-      if (axis === 'y' && drag.pointerType === 'mouse') {
-        drag = null;
-        return;
-      }
-      drag.axis = axis;
-      drag.moved = true;
-      root.setPointerCapture(event.pointerId);
-    }
-    if (!drag.moved) return;
-    const moveX = event.clientX - drag.lastX;
-    const moveY = event.clientY - drag.lastY;
-    const step = drag.axis === 'x' ? moveX : moveY;
-    moveByPixels(-step, drag.axis === 'y');
-    latestPointerDelta = step;
-    lastPointerMove = performance.now();
-    drag.lastX = event.clientX;
-    drag.lastY = event.clientY;
+    if (Math.max(Math.abs(event.clientX - drag.x), Math.abs(event.clientY - drag.y)) > 6) drag.moved = true;
   }
 
   function onPointerUp(event) {
     if (!drag || drag.id !== event.pointerId) return;
-    if (!drag.moved) {
-      const hitIndex = hitCard(event.clientX, event.clientY);
-      if (hitIndex !== undefined) centerCard(hitIndex);
-    } else {
+    if (drag.moved) {
       suppressPointerClick = true;
       window.setTimeout(() => { suppressPointerClick = false; }, 0);
-      if (performance.now() - lastPointerMove < 100) {
-        moveByPixels(-latestPointerDelta * 6, drag.axis === 'y');
-      }
-      if (root.hasPointerCapture(event.pointerId)) root.releasePointerCapture(event.pointerId);
+    } else if (event.type === 'pointerup') {
+      const hitIndex = hitCard(event.clientX, event.clientY);
+      if (hitIndex !== undefined) centerCard(hitIndex);
     }
     drag = null;
   }
@@ -440,7 +372,6 @@ export function mountComplexCarousel() {
   }, { threshold: 0.01 });
   visibilityObserver.observe(root);
 
-  root.addEventListener('wheel', onWheel, { passive: false });
   window.addEventListener('scroll', onPageScroll, { passive: true });
   window.addEventListener('resize', onPageScroll, { passive: true });
   root.addEventListener('pointerdown', onPointerDown);
@@ -466,7 +397,6 @@ export function mountComplexCarousel() {
     stopFrame();
     resizeObserver.disconnect();
     visibilityObserver.disconnect();
-    root.removeEventListener('wheel', onWheel);
     window.removeEventListener('scroll', onPageScroll);
     window.removeEventListener('resize', onPageScroll);
     root.removeEventListener('pointerdown', onPointerDown);
