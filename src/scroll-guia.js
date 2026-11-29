@@ -1,7 +1,7 @@
 // Enseña a bajar: si nadie toca la página, avanza sola; cualquier gesto la detiene y retoma tras una pausa.
 // Además, el gesto horizontal (dedo, trackpad o arrastre con el mouse en los carruseles) también hace bajar.
-const START_DELAY = 3500;      // quietud inicial antes de arrancar (ms)
-const RESUME_DELAY = 5000;     // quietud tras un gesto antes de retomar (ms)
+const START_DELAY = 7000;      // quietud inicial antes de arrancar (ms)
+const RESUME_DELAY = 9000;     // quietud tras un gesto antes de retomar (ms)
 const SPEED = 0.18;            // alturas de pantalla por segundo
 const EASE_IN = 1200;          // arranque suave (ms)
 const SWIPE_GAIN = 1.6;        // píxeles que baja por cada píxel horizontal
@@ -160,4 +160,5 @@ export function mountScrollGuia() {
   document.addEventListener('visibilitychange', () => wait());
   reduce.addEventListener('change', () => wait());
   wait(START_DELAY);
+  return () => frameId !== 0;     // true mientras la página baja sola
 }

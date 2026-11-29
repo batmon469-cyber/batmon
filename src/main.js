@@ -3,6 +3,7 @@ import { defaultConfig } from './presets.js';
 import { createFluidCursor } from './fluid-cursor.js';
 import { mountTransiciones } from './transiciones.js';
 import { mountScrollGuia } from './scroll-guia.js';
+import { mountScrollAviso } from './scroll-aviso.js';
 
 // The cursor keeps fixed brand settings; only its width adapts to the viewport.
 const canvas = document.getElementById("fluid");
@@ -60,7 +61,7 @@ function onScroll() {
   visual.style.height = Math.round(w * (941 / 1672)) + "px";
 }
 mountTransiciones();
-mountScrollGuia();
+mountScrollAviso(mountScrollGuia());
 window.addEventListener("scroll", onScroll, { passive: true });
 window.addEventListener("resize", onScroll);
 onScroll();
