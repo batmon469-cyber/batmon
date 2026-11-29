@@ -8,6 +8,7 @@ const MODEL_SPAN = 1.83;            // envergadura del modelo (unidades)
 // Dónde está el murciélago impreso (fracciones de la imagen), medido sobre su silueta para que el 3D calce encima.
 const EMBLEM = { cx: 0.492, cy: 0.561, w: 0.793, tall: 1.015, tail: 0.65 };   // tall: alto relativo · tail: largo de la cola
 const LEAN = 0.92;                  // en vuelo se inclina hacia delante (rad): así el aleteo se ve en profundidad
+const LAYER_TIME = 0.7;             // segundos que tarda en pasar delante o detrás del contenido
 const rad = MathUtils.degToRad;
 const ss = (a, b, x) => { const t = MathUtils.clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const mix = (a, b, t) => a + (b - a) * t;
@@ -66,10 +67,11 @@ export async function mountBatFlight() {
     const Rn = Math.max(1, hInd - H);                 // recorrido fijo de Indumentaria (las poleras suben)
     // [scrollY, x, y, ancho (fracción de pantalla)] · el rumbo y el alabeo salen del propio movimiento
     waypoints = [
-      [0, 0.80, 0.30, 0.30],
-      [H * 0.6, 0.24, 0.40, 0.27],
-      [T.com + hCom * 0.1, 0.76, 0.34, 0.25],
-      [T.com + hCom * 0.7, 0.22, 0.52, 0.26],
+      // despegue: sale recto desde la imagen hasta el centro y recién después empieza a serpentear
+      [0, 0.50, 0.42, 0.29],
+      [H, 0.50, 0.42, 0.28],
+      [Math.max(T.com + hCom * 0.1, H * 1.55), 0.74, 0.34, 0.25],
+      [Math.max(T.com + hCom * 0.7, H * 2.15), 0.24, 0.50, 0.26],
       [T.cpl + hCpl * 0.15, 0.74, 0.30, 0.25],
       [T.cpl + hCpl * 0.8, 0.28, 0.50, 0.26],
       [T.ind - H * 0.55, 0.50, 0.30, 0.27],
@@ -103,7 +105,7 @@ export async function mountBatFlight() {
 
   // estado: posición con inercia (muelle amortiguado) y orientación suavizada
   const S = { x: 0, y: 0, vx: 0, vy: 0, span: 0, yaw: 0, roll: 0, pitch: 0, ready: false, boost: 0, glide: 0 };
-  let fadeV = 0, frontNow = true, shown = true, last = performance.now(), raf = 0, running = true, lastY = scrollY, t0 = last;
+  let layer = 1, fadeV = 0, frontNow = true, shown = true, last = performance.now(), raf = 0, running = true, lastY = scrollY, t0 = last;
   const follow = (dt, rate) => 1 - Math.exp(-dt * rate);
 
   function frame(now) {
@@ -119,20 +121,19 @@ export async function mountBatFlight() {
     for (const [a, b, c, d] of dives) dive = Math.max(dive, ss(a, b, y) * (1 - ss(c, d, y)));
     // aterrizaje exacto sobre el murciélago del póster y despegue exacto desde el de la portada
     const land = poster ? ss(landStart, landEnd, y) : 0;
-    const take = hero ? 1 - ss(0, H * 0.75, y) : 0;
+    const take = hero ? 1 - clamp(y / H, 0, 1) : 0;   // 1 posado en la portada · 0 ya en vuelo (una pantalla de recorrido)
     let rest = 0, perch = 0;
     for (const [amount, el] of [[land, poster], [take, hero]]) {
       if (!el || amount <= 0) continue;
       const r = el.getBoundingClientRect();
       const e = amount * amount * (3 - 2 * amount);
       X = mix(X, r.left + r.width * EMBLEM.cx, e); Y = mix(Y, r.top + r.height * EMBLEM.cy, e); span = mix(span, r.width * EMBLEM.w, e);
-      // la pose de reposo se completa antes de llegar, para que encima de la imagen ya tenga su forma y tamaño
-      perch = Math.max(perch, ss(0.3, 0.88, amount));
-      rest = Math.max(rest, ss(0.55, 0.9, amount));
+      // al aterrizar la pose de reposo se completa antes de llegar; al despegar abre las alas enseguida y se inclina de a poco
+      const leaving = el === hero;
+      perch = Math.max(perch, leaving ? ss(0.45, 0.95, amount) : ss(0.3, 0.88, amount));
+      rest = Math.max(rest, leaving ? ss(0.75, 0.97, amount) : ss(0.55, 0.9, amount));
     }
-    // delante en la portada y al aterrizar; detrás del contenido en el resto
-    const front = take > 0.7 || land > 0.45;
-    if (front !== frontNow) { frontNow = front; canvas.style.zIndex = front ? '50' : '-1'; }
+    span *= 1 + 0.2 * Math.sin(Math.PI * (1 - take)) * (take > 0 ? 1 : 0);   // al salir de la imagen viene hacia el frente
 
     // vuelo errático de murciélago: quiebros cortos sobre la trayectoria
     const free = (1 - dive * 0.7) * (1 - perch);
@@ -141,10 +142,10 @@ export async function mountBatFlight() {
     Y += wander * (Math.sin(t * 2.3 + 1) * 0.11 + Math.sin(t * 5.3) * 0.045);
 
     const scrollV = (y - lastY) / dt; lastY = y;
-    const snap = perch > 0.6;
+    const snap = perch > 0.6 || take > 0.02;
     if (!S.ready) Object.assign(S, { x: X, y: Y, span, ready: true });
     if (snap) {
-      const k = perch > 0.97 ? 1 : follow(dt, 16);          // ya posado: pegado a la imagen, sin retraso
+      const k = perch > 0.97 ? 1 : follow(dt, 8 + 8 * perch);   // ya posado: pegado a la imagen, sin retraso
       S.vx = (X - S.x) * k / dt; S.vy = (Y - S.y) * k / dt; S.x += (X - S.x) * k; S.y += (Y - S.y) * k;
     } else {
       S.vx += ((X - S.x) * 30 - S.vx * 9.5) * dt; S.vy += ((Y - S.y) * 30 - S.vy * 9.5) * dt;
@@ -174,14 +175,20 @@ export async function mountBatFlight() {
 
     // al quedar posado sobre el póster, se desvanece y deja la imagen tal cual
     fadeV += ((land > 0.985 ? 1 : 0) - fadeV) * follow(dt, 2.6);
-    const alpha = 1 - fadeV;
+    // Delante al salir de la portada y al aterrizar; detrás del contenido en el resto. El cambio de capa es
+    // una transición: se aleja y se desvanece, cambia cuando ya no se ve y reaparece (nunca se mete de golpe).
+    layer += clamp((take > 0 || land > 0.45 ? 1 : 0) - layer, -dt / LAYER_TIME, dt / LAYER_TIME);
+    const front = layer > 0.5;
+    if (front !== frontNow) { frontNow = front; canvas.style.zIndex = front ? '50' : '-1'; }
+    const depth = ss(0, 1, Math.abs(layer * 2 - 1));
+    const alpha = (1 - fadeV) * depth;
     const hidden = y > hideA && y < hideB;
     const visible = !hidden && alpha > 0.01 && S.span > 2 && S.y - box / 2 < H && S.y + box / 2 > 0;
     if (visible !== shown) { shown = visible; canvas.style.visibility = visible ? '' : 'hidden'; }
     if (!visible) return;                      // si no se ve, no se gasta batería dibujando
     mixer.update(dt);
     for (const m of mats) { m.opacity = alpha; m.transparent = alpha < 0.999; }
-    const size = S.span / MODEL_SPAN;
+    const size = (S.span / MODEL_SPAN) * mix(0.8, 1, depth);
     bat.scale.set(size, size * mix(1, EMBLEM.tall, perch), size);
     if (tail) tail.scale.y = mix(1, EMBLEM.tail, rest);
     bat.rotation.set(S.pitch, S.yaw, -S.roll, 'YXZ');
