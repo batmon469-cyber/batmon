@@ -30,7 +30,7 @@ export function openQrEditor({ title = 'Cambiar QR', row = null, preview = '', w
     <form class="adm-form" id="qr-form">
       <label>Foto del QR nuevo<input type="file" name="photo" accept="image/*"></label>
       <div data-editor hidden><p class="muted" data-found></p><div class="qr-crop"><canvas class="qr-crop__src"></canvas><div class="qr-crop__box"><i data-c="nw"></i><i data-c="ne"></i><i data-c="sw"></i><i data-c="se"></i></div></div><button type="button" class="btn sm ghost" data-auto>Detectar otra vez</button></div>
-      <div class="qr-dates">${withFrom ? `<label>Sirve desde<input type="date" name="from" value="${row?.valid_from || today()}"></label>` : ''}<label>Vence el (último día)<input type="date" name="expires" value="${row?.expires_on || ''}"></label></div>
+      <div class="qr-dates">${withFrom ? `<label>Sirve desde<input type="date" name="from" value="${row?.valid_from || today()}"></label>` : ''}<label>Este QR vence el (último día)<input type="date" name="expires" value="${row?.expires_on || ''}"></label></div>
       <label class="adm-sw"><span><b>Animación</b><small>Lo que se ve al pagar con QR</small></span><input type="checkbox" class="share-switch" name="on" ${state.on ? 'checked' : ''} aria-label="Activar animación"><span><i></i></span></label>
       <div class="qr-anims" role="group" aria-label="Tipo de animación">${QR_ANIMS.map(([k, t]) => `<button type="button" class="btn ghost sm" data-anim="${k}">${t}</button>`).join('')}</div>
       <p class="muted">Así se verá al pagar:</p><div class="qr-preview" data-preview></div>
@@ -82,7 +82,8 @@ export function openQrEditor({ title = 'Cambiar QR', row = null, preview = '', w
     canvas.width = state.source.naturalWidth; canvas.height = state.source.naturalHeight;
     canvas.getContext('2d').drawImage(state.source, 0, 0);
     $('[data-editor]').hidden = false;
-    form.elements.expires.value = ''; // un QR nuevo necesita su propia fecha
+    // Un QR nuevo necesita su propia fecha: solo se borra la heredada del anterior, nunca la que ya escribiste.
+    if (row?.expires_on && form.elements.expires.value === row.expires_on) { form.elements.expires.value = ''; msg.textContent = 'Pon la fecha en que vence el QR nuevo.'; }
     auto();
   };
 
@@ -111,7 +112,7 @@ export function openQrEditor({ title = 'Cambiar QR', row = null, preview = '', w
     e.preventDefault();
     const expires = form.elements.expires.value || null, from = form.elements.from?.value || null, submit = form.querySelector('[type="submit"]');
     if (needsFile && !state.source) { msg.textContent = 'Sube la foto del QR.'; return; }
-    if ((state.source || withFrom) && !expires) { msg.textContent = 'Pon hasta qué día sirve este QR.'; return; }
+    if ((state.source || withFrom) && !expires) { msg.textContent = `Falta «Este QR vence el»: es la fecha del QR${withFrom ? ', distinta del vencimiento de la app' : ''}.`; form.elements.expires.focus(); return; }
     if (expires && expires < today() && expires !== row?.expires_on) { msg.textContent = 'Esa fecha ya pasó.'; return; }
     if (withFrom && (!from || from > expires)) { msg.textContent = 'La fecha de inicio debe ser anterior al vencimiento.'; return; }
     submit.disabled = true; msg.textContent = 'Guardando…';

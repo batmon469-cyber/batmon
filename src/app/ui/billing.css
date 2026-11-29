@@ -36,6 +36,9 @@ body.appbody a.btn.settings-my-data{display:block;text-align:center;text-decorat
 .bil-files li{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;overflow-wrap:anywhere}
 body.appbody .bil-files .btn{flex:none;width:auto;margin:0}
 body.appbody .bil-sheet input[type="file"]{width:100%;min-width:0}
+/* Fechas en el teléfono: sin esto iPhone las deja angostas, centradas o salidas de su caja. */
+body.appbody :is(.bil-sheet,.qr-sheet,#bil-control,#bil-extend) input[type="date"]{-webkit-appearance:none;appearance:none;display:block;box-sizing:border-box;width:100%;min-width:0;max-width:100%;min-height:48px;text-align:left}
+body.appbody :is(.bil-sheet,.qr-sheet,#bil-control,#bil-extend) input[type="date"]::-webkit-date-and-time-value{min-height:1.4em;margin:0;text-align:left}
 
 /* ---------- Pestañas internas ---------- */
 .bil-seg{display:flex;gap:6px;overflow-x:auto;margin:0 0 14px;padding:4px;border-radius:var(--radius-pill);background:var(--card-surface);scrollbar-width:none}

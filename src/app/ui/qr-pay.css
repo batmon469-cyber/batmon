@@ -70,4 +70,4 @@ body.appbody .qr-sheet .qr-dates input{width:100%;min-width:0;margin:0}
 .qr-sheet .qr-save{position:sticky;bottom:calc(-24px - env(safe-area-inset-bottom));z-index:3;margin:0 -16px;padding:8px 16px calc(14px + env(safe-area-inset-bottom));background:var(--surface);box-shadow:0 -8px 14px -10px #0005}
 .qr-sheet .qr-save .msg{margin:0 0 6px}.qr-sheet .qr-save .msg:empty{display:none}
 body.appbody .qr-sheet .qr-save .btn{width:100%;margin:0}
-@media(max-width:600px){.qr-sheet{height:100dvh;max-height:100dvh!important;border-radius:0!important}.qr-crop canvas.qr-crop__src{max-height:38dvh}}
+@media(max-width:600px){.qr-sheet .qr-dates{grid-template-columns:1fr}.qr-sheet{height:100dvh;max-height:100dvh!important;border-radius:0!important}.qr-crop canvas.qr-crop__src{max-height:38dvh}}
