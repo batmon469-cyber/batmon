@@ -1,0 +1,30 @@
+/* Editor «Compartir carrera»: ocupa toda la pantalla, con la imagen arriba y los controles abajo. */
+.modal.share-studio { z-index: 120; align-items: stretch; background: var(--surface, #fff); }
+.share-studio__box { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 560px; height: 100%; height: 100dvh; margin: 0 auto; padding: calc(10px + env(safe-area-inset-top)) 12px calc(10px + env(safe-area-inset-bottom)); color: var(--ink, #10100e); }
+.share-studio__head { display: flex; align-items: center; gap: 12px; }
+.share-studio__head b { font-family: var(--font-title); font-weight: 400; font-size: 20px; text-transform: uppercase; letter-spacing: .02em; }
+.share-studio__stage { flex: 1; min-height: 180px; display: flex; align-items: center; justify-content: center; container-type: size; }
+.share-studio__frame { position: relative; width: min(100cqw, calc(100cqh * var(--ratio, .5625))); aspect-ratio: var(--ratio, .5625); }
+.share-studio__frame canvas { display: block; width: 100%; height: 100%; border-radius: var(--radius-md); background: #161616; box-shadow: var(--card-shadow); touch-action: none; cursor: grab; }
+.share-studio__empty { position: absolute; left: 0; right: 0; bottom: 14px; display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
+.share-studio__empty[hidden] { display: none; }
+.share-studio__empty .btn { width: auto; margin: 0; }
+.share-studio__hint { margin: 0; text-align: center; font-size: 11px; color: var(--muted, #555); }
+.share-studio__tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.share-studio__panel { padding: 4px; height: 140px; flex: none; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+.share-studio__panel p { margin: 0; font-size: 12px; }
+.share-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.share-label { font-weight: 600; }
+.share-range { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.share-range input { width: 100%; accent-color: var(--ink, #10100e); }
+.share-studio__panel .share-text { width: 100%; margin: 0; flex: none; }
+.share-swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+.share-swatch-custom { position: relative; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+.share-swatch-custom input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; margin: 0; padding: 0; cursor: pointer; }
+/* Los botones de la app tienen un estilo general fuerte: aquí se afina con la misma sombra, en tamaño pequeño. */
+body.appbody .modal.share-studio .share-studio__box :is(.share-studio__tabs button, button.share-chip) { width: auto; min-height: 0; margin: 0; padding: 9px 12px; border-radius: var(--radius-pill); font: 600 12px/1 var(--font-body); letter-spacing: 0; text-transform: none; }
+body.appbody .modal.share-studio .share-studio__box :is(.share-studio__tabs button, button.share-chip)[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--surface); box-shadow: none; }
+body.appbody .modal.share-studio .share-studio__box :is(.share-swatches button), .share-swatch-custom { box-sizing: border-box; width: 30px; height: 30px; min-height: 0; margin: 0; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--swatch, var(--button-face)); cursor: pointer; }
+body.appbody .modal.share-studio .share-studio__box :is(.share-swatches button)[aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: 2px; }
+.share-studio__actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+body.appbody .modal.share-studio .share-studio__actions button { margin: 0; }
