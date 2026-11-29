@@ -15,8 +15,8 @@ body.appbody .bil-banner button.bil-banner__go{flex:none;width:auto;min-height:0
 .bil-alert__box[data-level="danger"] .bil-alert__mark{animation:bil-pulse 1.4s ease-in-out infinite}
 body.appbody .bil-alert__box h2{margin:0 0 10px;color:inherit;font:400 34px/1.05 var(--font-title);letter-spacing:.02em;text-transform:uppercase}
 .bil-alert__box p{margin:0 0 18px;color:inherit;font-size:15px;line-height:1.45}
-body.appbody .modal.bil-alert .bil-alert__box button{width:100%;min-height:48px;margin:0 0 8px;border:2px solid currentColor;border-radius:var(--radius-md);background:transparent;color:inherit;box-shadow:none!important;font:700 15px var(--font-body);letter-spacing:.04em;text-transform:uppercase}
-body.appbody .modal.bil-alert .bil-alert__box button.bil-alert__go{border-color:#fff;background:#fff;color:#111}
+body.appbody .modal.bil-alert .bil-alert__box.bil-alert__box button{width:100%;min-height:48px;margin:0 0 8px;border:2px solid currentColor;border-radius:var(--radius-md);background:transparent;color:inherit;box-shadow:none!important;font:700 15px var(--font-body);letter-spacing:.04em;text-transform:uppercase}
+body.appbody .modal.bil-alert .bil-alert__box.bil-alert__box :is(button.bil-alert__go,button[data-no]){border-color:#fff;background:#fff;color:#111}
 @keyframes bil-pop{from{transform:scale(.85)}to{transform:none}}
 @keyframes bil-pulse{50%{transform:scale(1.1)}}
 @media(prefers-reduced-motion:reduce){.bil-alert__box,.bil-alert__mark{animation:none!important}}
@@ -27,6 +27,15 @@ body.appbody .modal.bil-alert .bil-alert__box button.bil-alert__go{border-color:
 .bil-lock .btn{width:100%;margin:0}
 
 body.appbody a.btn.settings-my-data{display:block;text-align:center;text-decoration:none}
+
+.bil-sheet [hidden]{display:none!important}
+.bil-sheet [data-period]{display:grid;gap:10px;margin:0 0 4px}
+.bil-extend{display:grid;gap:8px;margin:0 0 14px}
+.bil-extend p{margin:0}
+.bil-files{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.bil-files li{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;overflow-wrap:anywhere}
+body.appbody .bil-files .btn{flex:none;width:auto;margin:0}
+body.appbody .bil-sheet input[type="file"]{width:100%;min-width:0}
 
 /* ---------- Pestañas internas ---------- */
 .bil-seg{display:flex;gap:6px;overflow-x:auto;margin:0 0 14px;padding:4px;border-radius:var(--radius-pill);background:var(--card-surface);scrollbar-width:none}

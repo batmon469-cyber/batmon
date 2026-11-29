@@ -36,6 +36,7 @@ export const fixtures = {
 
 // Respuestas de las funciones de la base de datos (se pueden cambiar desde la consola).
 export const rpcs = {
-  app_status: { mode: 'open', manual: 'auto', paid_until: iso(-2), grace_days: 10, warn_days: 7, today: iso(0), pending: false },
+  app_status: { mode: 'open', manual: 'auto', paid_until: iso(-2), grace_days: 10, warn_days: 7, today: iso(0), pending: false, extended_until: null },
+  save_app_payment: 'ap3',
   is_super_admin: true,
 };

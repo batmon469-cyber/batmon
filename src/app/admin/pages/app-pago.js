@@ -15,7 +15,7 @@ const LABEL = { ok: ['', 'Al día'], warn: ['warn', 'Por vencer'], due: ['danger
 const days = (n) => `${n} ${n === 1 ? 'día' : 'días'}`;
 
 function stateCard(status, paid) {
-  const { stage, daysLeft, graceLeft } = billingStage(status);
+  const { stage, daysLeft, graceLeft, extendedUntil } = billingStage(status);
   const [level, label] = daysLeft === null && stage === 'ok' ? ['off', 'Sin cobro todavía'] : LABEL[stage];
   let big = 'Sin fecha';
   if (daysLeft !== null) big = daysLeft > 0 ? `Quedan ${days(daysLeft)}` : daysLeft === 0 ? 'Vence hoy' : graceLeft >= 0 ? `Corte en ${days(graceLeft + 1)}` : 'Vencida';
@@ -23,7 +23,7 @@ function stateCard(status, paid) {
   const total = paid.reduce((a, p) => a + Number(p.amount), 0);
   const meter = daysLeft === null || stage === 'paused' || stage === 'blocked' ? '' : `<div class="bil-meter" data-level="${level}"><i style="width:${daysLeft > 0 ? Math.min(100, (daysLeft / 30) * 100) : 100}%"></i></div>`;
   return `<article class="card bil-state"><span class="bil-tag" data-level="${level}">${label}</span><span class="bil-state__big">${big}</span>${meter}
-    <small>${status.paid_until ? `Fecha de vencimiento: <b>${niceDate(status.paid_until)}</b>. Después hay ${days(status.grace_days)} más antes del corte.` : 'Aún no se fijó la primera fecha de pago.'}</small>
+    <small>${status.paid_until ? `Fecha de vencimiento: <b>${niceDate(status.paid_until)}</b>. ${extendedUntil ? `Tienes plazo extra hasta el <b>${niceDate(extendedUntil)}</b>.` : `Después hay ${days(status.grace_days)} más antes del corte.`}` : 'Aún no se fijó la primera fecha de pago.'}</small>
     <small>Pagado hasta ahora: <b>${money(total)}</b> en ${paid.length} ${paid.length === 1 ? 'pago' : 'pagos'}.</small></article>`;
 }
 

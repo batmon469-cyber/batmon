@@ -22,6 +22,20 @@ export function openBillingAlert(alert, { action, onAction, onSkip }) {
   return modal;
 }
 
+/** Pregunta en rojo antes de pausar, cortar o quitar días. Devuelve true solo si se acepta. */
+export function confirmDanger({ title, text }, ok = 'Aceptar aún así') {
+  return new Promise((resolve) => {
+    const modal = openOverlay(`<section class="bil-alert__box" data-level="danger" role="alertdialog" aria-modal="true" aria-label="${esc(title)}">
+      <span class="bil-alert__mark" aria-hidden="true">!</span><h2>${esc(title)}</h2><p>${esc(text)}</p>
+      <button type="button" class="bil-alert__skip" data-no>Cancelar</button><button type="button" class="bil-alert__skip" data-yes>${esc(ok)}</button>
+    </section>`, { className: 'bil-alert', backdrop: false });
+    const finish = (value) => { modal.remove(); resolve(value); };
+    modal.querySelector('[data-no]').onclick = () => finish(false);
+    modal.querySelector('[data-yes]').onclick = () => finish(true);
+    modal.querySelector('[data-no]').focus();
+  });
+}
+
 /** Lo que hay que avisar a esta persona, lo más urgente primero. */
 async function collect({ status, isSuper, goTo }) {
   const list = [];

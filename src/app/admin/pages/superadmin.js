@@ -2,12 +2,12 @@
 import '../../ui/billing.css';
 import { billing } from '../state.js';
 import { $, esc } from '../../core/dom.js';
-import { closeButton, confirmDialog, notify } from '../../core/common.js';
-import { openSheet } from '../../ui/sheet.js';
+import { confirmDialog, notify } from '../../core/common.js';
 import { billingChanged } from '../../ui/billing-watch.js';
-import { appStatus, deleteAppPayment, listAppPayments, listAppPlans, reviewAppPayment, submitAppPayment } from '../../core/billing/data.js';
-import { availablePlans, billingStage, money, paymentStats } from '../../core/billing/rules.js';
-import { APP_METHOD, MIGRATION_HINT, bindProofs, niceDate, paymentRow, when } from '../app-billing-shared.js';
+import { appStatus, deleteAppPayment, listAppPayments, reviewAppPayment } from '../../core/billing/data.js';
+import { billingStage, money, paymentStats } from '../../core/billing/rules.js';
+import { APP_METHOD, MIGRATION_HINT, UPGRADE_HINT, bindProofs, niceDate, paymentRow, when } from '../app-billing-shared.js';
+import { paymentForm } from './superadmin-pago.js';
 import { qrSection, planSection, controlSection } from './superadmin-ajustes.js';
 
 const TABS = [['resumen', 'Resumen'], ['cobros', 'Cobros'], ['qr', 'QR'], ['planes', 'Planes'], ['control', 'Control']];
@@ -17,17 +17,17 @@ const STAGE = { ok: 'Al día', warn: 'Por vencer', due: 'Vence hoy', grace: 'En 
 
 function resumen(box, status, payments) {
   const s = paymentStats(payments, status.today);
-  const { stage, daysLeft } = billingStage(status);
+  const { stage, daysLeft, extendedUntil } = billingStage(status);
   const top = Math.max(1, ...s.byMonth.map((m) => m.total));
   const month = (key) => new Date(`${key}-15T12:00:00`).toLocaleDateString('es-BO', { month: 'short' }).replace('.', '');
   const state = !status.paid_until && stage === 'ok' ? 'Sin fecha de cobro' : STAGE[stage];
-  box.innerHTML = `<article class="card bil-hero"><small>Te han pagado en total</small><strong>${money(s.total)}</strong><small>${money(s.year)} este año · ${money(s.pendingAmount)} esperando tu confirmación</small></article>
+  box.innerHTML = `<article class="card bil-hero"><small>Te han pagado en total</small><strong>${money(s.total)}</strong><small>${money(s.year)} este año · ${money(s.pendingAmount)} esperando tu confirmación${s.extra ? ` · ${money(s.extra)} de desarrollo y otros` : ''}</small></article>
     <div class="bil-stats">
-      ${stat('Estado de la app', state, status.paid_until ? `Vence el ${niceDate(status.paid_until)}${daysLeft < 0 ? ` (hace ${days(-daysLeft)})` : ` (en ${days(daysLeft)})`}` : 'Fíjala en Control')}
+      ${stat('Estado de la app', state, status.paid_until ? `Vence el ${niceDate(status.paid_until)}${daysLeft < 0 ? ` (hace ${days(-daysLeft)})` : ` (en ${days(daysLeft)})`}${extendedUntil ? ` · prórroga hasta el ${niceDate(extendedUntil)}` : ''}` : 'Fíjala en Control')}
       ${stat('Veces que pagó', s.count, `${s.months} ${s.months === 1 ? 'mes cobrado' : 'meses cobrados'}${s.rejected ? ` · ${s.rejected} rechazados` : ''}`)}
       ${stat('Pagos con retraso', s.lateCount, s.lateCount ? `Promedio ${days(s.lateAverage)} · máximo ${days(s.lateMax)}` : 'Sin retrasos')}
       ${stat('Pagos a tiempo', s.onTimeCount, s.onTimeCount ? `En promedio ${days(s.earlyAverage)} antes` : 'Aún no hay')}
-      ${stat('Plan actual', s.last ? esc(s.last.plan_name) : '—', s.last ? `${money(s.last.amount)} · hasta el ${niceDate(s.last.period_to)}` : 'Sin pagos')}
+      ${stat('Plan actual', s.lastPlan ? esc(s.lastPlan.plan_name) : '—', s.lastPlan ? `${money(s.lastPlan.amount)} · hasta el ${niceDate(s.lastPlan.period_to)}` : 'Sin pagos')}
       ${stat('Plan que más elige', s.plans[0] ? esc(s.plans[0][0]) : '—', s.plans.map(([name, n]) => `${esc(name)}: ${n}`).join(' · '))}
       ${stat('Cómo paga', s.methods[0] ? APP_METHOD[s.methods[0][0]] : '—', s.methods.map(([m, n]) => `${APP_METHOD[m]}: ${n}`).join(' · '))}
       ${stat('Último pago', s.last ? when(s.last.created_at) : '—', s.last ? money(s.last.amount) : '')}
@@ -35,40 +35,23 @@ function resumen(box, status, payments) {
     <h2>Últimos 6 meses</h2><div class="card bil-bars">${s.byMonth.map((m) => `<div><i style="height:${(m.total / top) * 100}%"></i><b>${m.total ? Math.round(m.total) : '0'}</b><span>${month(m.key)}</span></div>`).join('')}</div>`;
 }
 
-/** Anotar un pago que ya recibiste en la mano: se crea y se aprueba de una vez. */
-async function registerPayment(status, done) {
-  const { data: plans } = await listAppPlans();
-  const list = availablePlans(plans || [], status.today);
-  const m = openSheet(`<div class="sheet-h"><b>Registrar pago recibido</b>${closeButton()}</div><form class="adm-form">
-    <label>Plan que pagó<select name="plan">${list.map((p) => `<option value="${p.id}">${esc(p.name)} — ${money(p.price)}</option>`).join('')}</select></label>
-    <p class="muted">Se anota como efectivo, ya aprobado, y se mueve la fecha de vencimiento.</p><button class="btn" type="submit">Registrar</button><p class="msg" aria-live="polite"></p></form>`, { sheetClass: 'bil-sheet' });
-  m.querySelector('form').onsubmit = async (e) => {
-    e.preventDefault();
-    const button = e.target.querySelector('[type=submit]'), msg = m.querySelector('.msg');
-    button.disabled = true;
-    const sent = await submitAppPayment(e.target.elements.plan.value, 'cash');
-    const result = sent.error ? sent : await reviewAppPayment(sent.data, true);
-    if (result.error) { button.disabled = false; msg.textContent = result.error.message; return; }
-    m.remove(); notify('Pago registrado.', 'success'); done();
-  };
-}
-
 function cobros(box, status, payments, done) {
   const pending = payments.filter((p) => p.status === 'pending'), rest = payments.filter((p) => p.status !== 'pending');
-  box.innerHTML = `<h2>Por confirmar (${pending.length})</h2><div class="bil-list">${pending.length
-    ? pending.map((p) => paymentRow(p, `<button type="button" class="btn sm" data-review="yes" data-id="${p.id}">Aprobar</button><button type="button" class="btn sm ghost" data-review="no" data-id="${p.id}">Rechazar</button>`)).join('')
-    : '<p class="card muted">No hay pagos esperando.</p><button type="button" class="btn" data-register>Registrar pago recibido</button>'}</div>
-    <h2>Historial (${rest.length})</h2><div class="bil-list">${rest.length ? rest.map((p) => paymentRow(p, `<button type="button" class="btn sm ghost" data-del="${p.id}">Eliminar</button>`)).join('') : '<p class="card muted">Sin historial.</p>'}</div>`;
+  const upgraded = 'extended_until' in status;
+  const open = (payment) => (upgraded ? paymentForm({ status, payments, payment, done }) : notify(UPGRADE_HINT));
+  box.innerHTML = `<button type="button" class="btn" data-register>Registrar pago recibido</button><h2>Por confirmar (${pending.length})</h2><div class="bil-list">${pending.length
+    ? pending.map((p) => paymentRow(p, `<button type="button" class="btn sm" data-pay="${p.id}">Revisar y aprobar</button><button type="button" class="btn sm ghost" data-reject="${p.id}">Rechazar</button>`)).join('')
+    : '<p class="card muted">No hay pagos esperando.</p>'}</div>
+    <h2>Historial (${rest.length})</h2><div class="bil-list">${rest.length ? rest.map((p) => paymentRow(p, `${p.status === 'approved' ? `<button type="button" class="btn sm" data-pay="${p.id}">Editar / adjuntar</button>` : ''}<button type="button" class="btn sm ghost" data-del="${p.id}">Eliminar</button>`)).join('') : '<p class="card muted">Sin historial.</p>'}</div>`;
   bindProofs(box);
-  const register = box.querySelector('[data-register]');
-  if (register) register.onclick = () => registerPayment(status, done);
-  box.querySelectorAll('[data-review]').forEach((b) => (b.onclick = async () => {
-    const yes = b.dataset.review === 'yes';
-    if (!(await confirmDialog(yes ? '¿Confirmas que recibiste este pago? Se suman los meses al vencimiento.' : '¿Rechazar este pago?', yes ? 'Aprobar pago' : 'Rechazar pago'))) return;
+  box.querySelector('[data-register]').onclick = () => open(null);
+  box.querySelectorAll('[data-pay]').forEach((b) => (b.onclick = () => open(payments.find((p) => p.id === b.dataset.pay))));
+  box.querySelectorAll('[data-reject]').forEach((b) => (b.onclick = async () => {
+    if (!(await confirmDialog('¿Rechazar este pago?', 'Rechazar pago'))) return;
     b.disabled = true;
-    const { error } = await reviewAppPayment(b.dataset.id, yes);
+    const { error } = await reviewAppPayment(b.dataset.reject, false);
     if (error) { b.disabled = false; notify(error.message); return; }
-    notify(!yes ? 'Pago rechazado.' : status.manual === 'auto' ? 'Pago aprobado.' : 'Pago aprobado. La app sigue pausada o cortada: cámbiala a Automático en Control.', 'success'); done();
+    notify('Pago rechazado.', 'success'); done();
   }));
   box.querySelectorAll('[data-del]').forEach((b) => (b.onclick = async () => {
     if (!(await confirmDialog('¿Eliminar este pago del historial? No se puede deshacer y no cambia la fecha de vencimiento (se ajusta en Control).', 'Eliminar pago'))) return;
@@ -93,5 +76,5 @@ export async function superadmin() {
   else if (tab === 'cobros') cobros(box, status, payments || [], done);
   else if (tab === 'qr') await qrSection(box, status, done);
   else if (tab === 'planes') await planSection(box, status, done);
-  else controlSection(box, status, done);
+  else controlSection(box, status, payments || [], done);
 }

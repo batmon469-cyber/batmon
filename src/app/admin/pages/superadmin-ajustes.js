@@ -5,8 +5,9 @@ import { openSheet } from '../../ui/sheet.js';
 import { sw } from '../shared.js';
 import { openQrEditor } from '../qr-editor.js';
 import { appQrPublicUrl, createAppQr, deleteAppPlan, deleteAppQr, listAppPlans, listAppQrs, removeAppQrImages, saveAppPlan, updateAppQr, updateBilling, uploadAppQrImage } from '../../core/billing/data.js';
-import { currentQr, money, monthlyPrice, planInfo, qrState } from '../../core/billing/rules.js';
-import { MIGRATION_HINT, niceDate } from '../app-billing-shared.js';
+import { addDays, controlRisk, currentQr, lastUsableDay, money, monthlyPrice, planInfo, qrState } from '../../core/billing/rules.js';
+import { MIGRATION_HINT, UPGRADE_HINT, niceDate } from '../app-billing-shared.js';
+import { confirmDanger } from '../../ui/billing-watch.js';
 
 /* ---------- Mis QR ---------- */
 function qrBadge(qr, today, shown) {
@@ -104,22 +105,61 @@ const MODES = [
   ['blocked', 'Cortada', 'Nadie entra. El club solo ve la pantalla para pagar.'],
 ];
 
-export function controlSection(box, status, done) {
-  box.innerHTML = `<form class="adm-form" id="bil-control"><div class="bil-modes" role="radiogroup" aria-label="Estado de la app">${MODES.map(([key, label, hint]) => `<label><input type="radio" name="mode" value="${key}" ${status.manual === key ? 'checked' : ''}><b>${label}</b><small>${hint}</small></label>`).join('')}</div>
+/** Prórroga: más días antes del corte, sin mover el vencimiento. */
+function extensionCard(status) {
+  if (!('extended_until' in status)) return `<p class="card alertbox">${UPGRADE_HINT}</p>`;
+  if (!status.paid_until) return '<p class="card muted">Para dar días extra primero tiene que haber una fecha de vencimiento.</p>';
+  const end = lastUsableDay(status), active = status.extended_until && status.extended_until === end;
+  return `<form class="card adm-form bil-extend" id="bil-extend"><b>Dar más días sin cortar</b>
+    <p class="muted">Hoy la app se puede usar hasta el <b>${niceDate(end)}</b>${active ? ' (con prórroga)' : ''}.${status.manual !== 'auto' ? ' Ahora está pausada o cortada a mano: los días valen al volver a Automático.' : ''}</p>
+    <div class="bil-actions">${[3, 7, 15].map((n) => `<button type="button" class="btn sm ghost" data-more="${n}">+${n} días</button>`).join('')}</div>
+    <label>Puede usarla hasta el<input type="date" name="until" required value="${status.extended_until || ''}"></label>
+    <button class="btn" type="submit">Guardar prórroga</button>${status.extended_until ? '<button type="button" class="btn ghost" data-clear>Quitar prórroga</button>' : ''}<p class="msg" aria-live="polite"></p></form>`;
+}
+
+function bindExtension(box, status, done) {
+  const form = box.querySelector('#bil-extend');
+  if (!form) return;
+  const end = lastUsableDay(status), msg = form.querySelector('.msg');
+  const save = async (until) => {
+    const risk = controlRisk(status, { extended_until: until });
+    if (risk && !(await confirmDanger(risk))) return;
+    const { error } = await updateBilling({ extended_until: until });
+    if (error) { msg.textContent = error.message; return; }
+    notify(until ? 'Prórroga guardada.' : 'Prórroga quitada.', 'success'); done();
+  };
+  form.querySelectorAll('[data-more]').forEach((b) => (b.onclick = () => {
+    form.elements.until.value = addDays(end > status.today ? end : status.today, Number(b.dataset.more));
+    msg.textContent = 'Revisa la fecha y toca «Guardar prórroga».';
+  }));
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const until = form.elements.until.value;
+    if (until <= lastUsableDay({ ...status, extended_until: null })) { msg.textContent = 'Esa fecha no le da días extra: elige una posterior.'; return; }
+    save(until);
+  };
+  const clear = form.querySelector('[data-clear]');
+  if (clear) clear.onclick = () => save(null);
+}
+
+export function controlSection(box, status, payments, done) {
+  const covered = payments.filter((p) => p.status === 'approved' && p.period_to).map((p) => p.period_to).sort().at(-1) || null;
+  box.innerHTML = `${extensionCard(status)}<form class="adm-form" id="bil-control"><div class="bil-modes" role="radiogroup" aria-label="Estado de la app">${MODES.map(([key, label, hint]) => `<label><input type="radio" name="mode" value="${key}" ${status.manual === key ? 'checked' : ''}><b>${label}</b><small>${hint}</small></label>`).join('')}</div>
     <label>Fecha de vencimiento (último día pagado)<input type="date" name="paid_until" value="${status.paid_until || ''}"></label>
     <p class="muted">Déjala vacía mientras no quieras cobrar: no habrá avisos ni cortes.</p>
     <div class="row"><label>Avisar desde (días antes)<input type="number" inputmode="numeric" name="warn_days" min="1" max="60" required value="${status.warn_days}"></label>
     <label>Días extra antes del corte<input type="number" inputmode="numeric" name="grace_days" min="0" max="60" required value="${status.grace_days}"></label></div>
     <button class="btn" type="submit">Guardar</button><p class="msg" aria-live="polite"></p></form>`;
-  const form = box.querySelector('form'), f = form.elements;
+  bindExtension(box, status, done);
+  const form = box.querySelector('#bil-control'), f = form.elements;
   form.onsubmit = async (e) => {
     e.preventDefault();
-    const mode = f.mode.value, due = f.paid_until.value || null, grace = Number(f.grace_days.value);
-    const cuts = mode === 'auto' && due && (Date.parse(status.today) - Date.parse(due)) / 86400000 > grace;
-    const warning = mode === 'blocked' || cuts ? 'Se va a CORTAR la app: nadie del club podrá entrar.' : mode === 'paused' ? 'Se va a PAUSAR la app: nadie del club podrá anotar.' : '';
-    if (warning && !(await confirmDialog(`${warning} ¿Continuar?`, 'Sí, continuar'))) return;
+    const mode = f.mode.value, due = f.paid_until.value || null, grace = Number(f.grace_days.value), msg = form.querySelector('.msg');
+    if (due && covered && due < covered) { msg.textContent = `Hay un pago que cubre hasta el ${niceDate(covered)}. Para adelantar la fecha, edita ese pago en Cobros.`; return; }
+    const risk = controlRisk(status, { manual: mode, paid_until: due, grace_days: grace });
+    if (risk && !(await confirmDanger(risk))) return;
     const { error } = await updateBilling({ mode, paid_until: due, grace_days: grace, warn_days: Number(f.warn_days.value) });
-    if (error) { box.querySelector('.msg').textContent = error.message; return; }
+    if (error) { msg.textContent = error.message; return; }
     notify('Guardado.', 'success'); done();
   };
 }

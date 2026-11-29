@@ -24,6 +24,9 @@ export const submitAppPayment = (planId, method, proof = null) => supabase.rpc('
 export const reviewAppPayment = (id, approve) => supabase.rpc('review_app_payment', { p_id: id, p_approve: approve });
 export const deleteAppPayment = (id) => supabase.from('app_payments').delete().eq('id', id);
 export const uploadAppReceipt = (path, file) => supabase.storage.from('app-receipts').upload(path, file, { contentType: file.type });
+/** Anota, aprueba o corrige un pago (migración 0036). Solo el dueño. */
+export const saveAppPayment = (values) => supabase.rpc('save_app_payment', values);
+export const removeAppReceipts = (paths) => supabase.storage.from('app-receipts').remove(paths);
 export const signedAppReceipt = (path) => supabase.storage.from('app-receipts').createSignedUrl(path, 3600);
 
 export const updateBilling = (changes) => supabase.from('app_billing').update({ ...changes, updated_at: new Date().toISOString() }).eq('id', 1);

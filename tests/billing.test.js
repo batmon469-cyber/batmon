@@ -1,7 +1,7 @@
 // Reglas del alquiler de la app: avisos, QR, planes y resumen de cobros.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { availablePlans, billingAlert, billingStage, currentQr, money, paymentStats, planInfo, qrState } from '../src/app/core/billing/rules.js';
+import { availablePlans, billingAlert, billingStage, controlRisk, currentQr, duePreview, money, paymentStats, planInfo, qrState, suggestPeriod } from '../src/app/core/billing/rules.js';
 
 const status = (today, extra = {}) => ({ paid_until: '2026-11-30', today, warn_days: 7, grace_days: 10, manual: 'auto', ...extra });
 
@@ -50,4 +50,36 @@ test('resumen de cobros: total, retrasos y planes', () => {
   ], '2026-11-28');
   assert.deepEqual([s.total, s.count, s.months, s.pending, s.lateCount, s.lateAverage, s.onTimeCount, s.earlyAverage], [750, 2, 4, 1, 1, 4, 1, 2]);
   assert.equal(s.byMonth.at(-1).total, 550);
+});
+
+test('prórroga: no se corta hasta pasar la fecha dada', () => {
+  const s = status('2026-12-15', { extended_until: '2026-12-20' });
+  assert.equal(billingStage(s).stage, 'grace');
+  assert.equal(billingStage(s).graceLeft, 5);
+  assert.equal(billingAlert(s).title, 'Tienes plazo extra');
+  assert.equal(billingStage(status('2026-12-21', { extended_until: '2026-12-20' })).stage, 'cut');
+  assert.equal(billingStage(status('2026-12-01', { extended_until: '2026-12-02' })).extendedUntil, null);
+});
+
+test('fechas automáticas y vencimiento resultante', () => {
+  assert.deepEqual(suggestPeriod(status('2026-11-28'), '2026-11-28', 1), { from: '2026-12-01', to: '2026-12-31' });
+  assert.deepEqual(suggestPeriod(status('2027-01-31', { paid_until: null }), '2027-01-31', 1), { from: '2027-01-31', to: '2027-02-27' });
+  assert.equal(suggestPeriod(status('2026-12-15'), '2026-12-15', 1).from, '2026-12-15');
+  const due = '2026-11-30';
+  assert.equal(duePreview({ due, to: '2026-12-31' }), '2026-12-31');
+  assert.equal(duePreview({ due, to: '2026-11-15' }), due);
+  assert.equal(duePreview({ due, to: '2026-11-15', exact: true }), '2026-11-15');
+  assert.equal(duePreview({ due, to: '2026-11-15', others: '2026-11-20', exact: true }), '2026-11-20');
+  assert.equal(duePreview({ due, prior: { status: 'approved', period_from: '2026-11-01', period_to: due }, from: '2026-11-01', to: '2026-11-10' }), '2026-11-10');
+  assert.equal(duePreview({ due, prior: { status: 'approved', period_from: '2026-09-01', period_to: '2026-09-30' }, from: '2026-09-01', to: '2026-09-30' }), due);
+  assert.equal(duePreview({ due }), due);
+});
+
+test('avisa antes de cortar, pausar o quitar días', () => {
+  const s = status('2026-11-20');
+  assert.match(controlRisk(s, { manual: 'blocked' }).text, /TIENE PAGADO/);
+  assert.equal(controlRisk(s, { manual: 'paused' }).title, '¿Pausar la app?');
+  assert.equal(controlRisk(s, { paid_until: '2026-11-25' }).title, '¿Quitar días?');
+  assert.equal(controlRisk(s, { paid_until: '2026-10-01' }).title, '¿Cortar la app?');
+  assert.equal(controlRisk(s, { paid_until: '2026-12-31' }), null);
 });

@@ -97,7 +97,8 @@ const m = openSheet(`<div class="sheet-h"><b>Título</b>${closeButton()}</div> �
 - Reglas (avisos, planes, resumen): `core/billing/rules.js`, con pruebas en `tests/billing.test.js`.
 - Avisos y recarga al pausar o cortar: `ui/billing-watch.js`. Pantallas: `admin/pages/app-pago.js` y `superadmin*.js`.
 - El bloqueo real está en la base de datos (`supabase/migrations/0035_app_billing.sql`). **Una tabla nueva con datos del club debe añadirse a la lista de políticas `app_lock_*`.**
-- Probar en el arnés: `?club` (administrador que no es dueño), `?dias=-3` (vencimiento), `?modo=paused|blocked`.
+- Pagos que anota o corrige el dueño: `admin/pages/superadmin-pago.js` → función `save_app_payment` (`0036`). `duePreview` en `rules.js` repite la misma regla: **cambiarlas juntas**. Nunca se corta mientras un pago aprobado cubra la fecha. Si se vuelve a ejecutar la `0035`, ejecutar la `0036` después.
+- Probar en el arnés: `?club` (administrador que no es dueño), `?dias=-3` (vencimiento), `?prorroga=5`, `?modo=paused|blocked`.
 
 ## Estilos
 
