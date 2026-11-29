@@ -160,6 +160,25 @@ export function mountComplexCarousel() {
     targetOffset = clampOffset(cards[i].center);
     setActive(i);
     if (reducedMotion.matches) offset = targetOffset;
+    // dentro del tramo fijo la página acompaña, para que la tarjeta elegida no se pierda al seguir bajando
+    const stops = scrollStops();
+    if (stops && window.scrollY > stops[0] - window.innerHeight * 0.45 && window.scrollY < stops[stops.length - 1] + window.innerHeight * 0.45) {
+      window.scrollTo({ top: stops[i], behavior: reducedMotion.matches ? 'instant' : 'smooth' });
+    }
+  }
+
+  function pinned() {
+    const trackTop = scrollTrack.getBoundingClientRect().top + window.scrollY;
+    const stickyTop = window.innerHeight * (mobileViewport.matches ? 0.10 : 0.17);
+    return { start: trackTop - stickyTop, travel: Math.max(1, scrollTrack.clientHeight - root.clientHeight) };
+  }
+
+  // posición de la página en la que queda centrada cada tarjeta
+  function scrollStops() {
+    if (!scrollTrack || cards.length < 2) return null;
+    const { start, travel } = pinned();
+    const first = cards[0].center, span = cards[cards.length - 1].center - first;
+    return cards.map((card) => start + ((card.center - first) / span) * travel);
   }
 
   function deformCards() {
@@ -235,10 +254,8 @@ export function mountComplexCarousel() {
 
   function onPageScroll() {
     if (!scrollTrack || !cards.length) return;
-    const trackRect = scrollTrack.getBoundingClientRect();
-    const stickyTop = window.innerHeight * (mobileViewport.matches ? 0.10 : 0.17);
-    const travel = Math.max(1, scrollTrack.clientHeight - root.clientHeight);
-    const progress = MathUtils.clamp((stickyTop - trackRect.top) / travel, 0, 1);
+    const { start, travel } = pinned();
+    const progress = MathUtils.clamp((window.scrollY - start) / travel, 0, 1);
     targetOffset = cards[0].center + (cards[cards.length - 1].center - cards[0].center) * progress;
     if (reducedMotion.matches) offset = targetOffset;
   }
@@ -389,6 +406,7 @@ export function mountComplexCarousel() {
   reducedMotion.addEventListener('change', onReducedMotionChange);
   mobileViewport.addEventListener('change', onPageScroll);
 
+  root.scrollStops = scrollStops;
   initialize();
   onPageScroll();
 

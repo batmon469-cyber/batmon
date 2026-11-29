@@ -1,5 +1,5 @@
 .scroll-aviso {
-  position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 60;
+  position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 410;
   display: flex; flex-direction: column; align-items: center; gap: 2px;
   padding: 9px 18px 7px; border: 0; border-radius: 999px;
   background: #141414; color: #fff; box-shadow: 0 10px 24px rgba(0, 0, 0, .28);
@@ -14,12 +14,45 @@
   transform: rotate(45deg); animation: scroll-aviso-baja 1.4s ease-in-out infinite;
 }
 .scroll-aviso b + b { animation-delay: .18s; }
+.scroll-aviso u, .scroll-aviso small { display: none; }
+
+/* Guía: tarjeta grande con el gesto animado */
+.scroll-aviso.is-coach {
+  width: min(300px, calc(100vw - 32px)); padding: 18px 18px 16px; gap: 8px; border-radius: 24px;
+  white-space: normal; text-align: center; box-shadow: 0 18px 44px rgba(0, 0, 0, .42);
+}
+.scroll-aviso.is-coach span { font: 400 22px/1.15 Anton, Impact, sans-serif; letter-spacing: .04em; }
+.scroll-aviso.is-coach small { display: block; font-size: 11px; font-weight: 500; letter-spacing: .06em; text-transform: none; color: #cfcfcf; }
+.scroll-aviso.is-coach i { display: none; }
+.scroll-aviso.is-coach u {
+  display: block; position: relative; width: 34px; height: 66px; margin-bottom: 2px;
+  border: 2px solid rgba(255, 255, 255, .5); border-radius: 999px; text-decoration: none;
+}
+/* el punto es el dedo: sube para que la página baje */
+.scroll-aviso s {
+  position: absolute; left: 50%; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%;
+  background: #fff; box-shadow: 0 0 0 5px rgba(255, 255, 255, .18); animation: scroll-aviso-sube 1.6s ease-in-out infinite;
+}
+.scroll-aviso.is-coach.is-mouse s { width: 6px; height: 12px; margin: -6px 0 0 -3px; border-radius: 999px; animation-direction: reverse; }
+.scroll-aviso.is-coach.is-side u { width: 96px; height: 34px; }
+.scroll-aviso.is-coach.is-side s { width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; animation: scroll-aviso-lado 1.8s ease-in-out infinite; }
+
 @keyframes scroll-aviso-baja {
   0% { opacity: .2; translate: 0 -3px; }
   50% { opacity: 1; }
   100% { opacity: .2; translate: 0 5px; }
 }
+@keyframes scroll-aviso-sube {
+  0% { opacity: 0; translate: 0 18px; }
+  25% { opacity: 1; }
+  75% { opacity: 1; translate: 0 -16px; }
+  100% { opacity: 0; translate: 0 -18px; }
+}
+@keyframes scroll-aviso-lado {
+  0%, 100% { translate: 30px 0; }
+  50% { translate: -30px 0; }
+}
 @media (prefers-reduced-motion: reduce) {
   .scroll-aviso, .scroll-aviso.is-visible { transition: none; }
-  .scroll-aviso b { animation: none; }
+  .scroll-aviso b, .scroll-aviso s { animation: none; }
 }

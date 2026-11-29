@@ -1,3 +1,5 @@
+import { startCardSwipe } from './scroll-carrusel.js';
+
 // Enseña a bajar: si nadie toca la página, avanza sola; cualquier gesto la detiene y retoma tras una pausa.
 // Además, el gesto horizontal (dedo, trackpad o arrastre con el mouse en los carruseles) también hace bajar.
 const START_DELAY = 7000;      // quietud inicial antes de arrancar (ms)
@@ -5,6 +7,7 @@ const RESUME_DELAY = 9000;     // quietud tras un gesto antes de retomar (ms)
 const SPEED = 0.18;            // alturas de pantalla por segundo
 const EASE_IN = 1200;          // arranque suave (ms)
 const SWIPE_GAIN = 1.6;        // píxeles que baja por cada píxel horizontal
+const SLIDE_TIME = 380;        // lo que tarda en acomodarse una tarjeta (ms)
 const DRAG_AREAS = '.complex-carousel, .app-slider';
 
 export function mountScrollGuia() {
@@ -70,8 +73,8 @@ export function mountScrollGuia() {
   }
 
   let swipe = null;
-  function begin(x, y) {
-    swipe = { x, y, lastX: x, time: performance.now(), speed: 0, axis: null };
+  function begin(x, y, target) {
+    swipe = { x, y, lastX: x, time: performance.now(), speed: 0, axis: null, area: target.closest?.(DRAG_AREAS), card: null };
   }
 
   function move(x, y) {
@@ -81,8 +84,10 @@ export function mountScrollGuia() {
       if (Math.max(dx, dy) < 8) return;
       swipe.axis = dx > dy ? 'x' : 'y';
       swipe.lastX = x;
+      if (swipe.axis === 'x' && swipe.area) swipe.card = startCardSwipe(swipe.area, x);
     }
     if (swipe.axis !== 'x') return;       // el vertical lo maneja el navegador
+    if (swipe.card) { swipe.card.move(x); return; }   // sobre un carrusel: tarjeta por tarjeta
     const now = performance.now();
     const pixels = (swipe.lastX - x) * SWIPE_GAIN;   // hacia la izquierda baja, hacia la derecha sube
     swipe.speed = pixels / Math.max(8, now - swipe.time);
@@ -92,8 +97,20 @@ export function mountScrollGuia() {
   }
 
   function end() {
-    if (swipe?.axis === 'x' && performance.now() - swipe.time < 100) glide(swipe.speed);
+    if (swipe?.card) slideTo(swipe.card.release());
+    else if (swipe?.axis === 'x' && performance.now() - swipe.time < 100) glide(swipe.speed);
     swipe = null;
+  }
+
+  // Termina de acomodar la tarjeta elegida.
+  function slideTo(top) {
+    const from = window.scrollY, to = Math.max(0, Math.min(maxScroll(), top)), start = performance.now();
+    const tick = (now) => {
+      const t = Math.min(1, Math.max(0, now - start) / SLIDE_TIME);
+      jump(from + (to - from) * (1 - Math.pow(1 - t, 3)));
+      if (t < 1) glideId = requestAnimationFrame(tick);
+    };
+    glideId = requestAnimationFrame(tick);
   }
 
   // Inercia al soltar, para que se sienta como un scroll normal.
@@ -114,7 +131,7 @@ export function mountScrollGuia() {
     holding = true;
     interrupt();
     swipe = null;
-    if (event.touches.length === 1 && !scrollsSideways(event.target)) begin(event.touches[0].clientX, event.touches[0].clientY);
+    if (event.touches.length === 1 && !scrollsSideways(event.target)) begin(event.touches[0].clientX, event.touches[0].clientY, event.target);
   }
 
   function onTouchMove(event) {
@@ -132,7 +149,7 @@ export function mountScrollGuia() {
     if (event.pointerType === 'touch') return;
     holding = true;
     interrupt();
-    if (event.button === 0 && event.target.closest?.(DRAG_AREAS) && !event.target.closest('button')) begin(event.clientX, event.clientY);
+    if (event.button === 0 && event.target.closest?.(DRAG_AREAS) && !event.target.closest('button')) begin(event.clientX, event.clientY, event.target);
   }
 
   function onPointerMove(event) {

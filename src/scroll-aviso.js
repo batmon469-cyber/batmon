@@ -1,49 +1,88 @@
-// Aviso fijo abajo que explica que hay que deslizar. Aparece cuando la persona está quieta,
-// se esconde mientras toca la página y desaparece del todo cuando ya bajó por su cuenta.
+// Aviso fijo abajo que explica qué hacer. Tiene dos formas:
+//  · píldora: aparece cada vez que la persona se queda quieta;
+//  · guía: más grande y con el gesto animado, cuando se nota que no sabe qué hacer.
 import './scroll-aviso.css';
+import { mountScrollConfusion } from './scroll-confusion.js';
 
 const FIRST_SHOW = 900;     // al abrir la página (ms)
-const IDLE_SHOW = 2500;     // quietud para volver a mostrarlo (ms)
-const LEARNED = 2.5;        // pantallas bajadas a mano que bastan para no mostrarlo más
+const IDLE_SHOW = 2500;     // quietud para volver a mostrar la píldora (ms)
+const COACH_TIME = 8000;    // lo que dura la guía si no hace caso
 
 export function mountScrollAviso(isAutoScrolling) {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'scroll-aviso';
-  button.innerHTML = '<span>Desliza hacia abajo</span><i aria-hidden="true"><b></b><b></b></i>';
+  button.setAttribute('aria-live', 'polite');
+  button.innerHTML = '<u aria-hidden="true"><s></s></u><span></span><small></small><i aria-hidden="true"><b></b><b></b></i>';
   document.body.append(button);
-
+  const title = button.querySelector('span'), detail = button.querySelector('small');
   const touch = window.matchMedia('(pointer: coarse)');
-  if (!touch.matches) button.querySelector('span').textContent = 'Baja para ver más';
 
-  let timer = 0, lastY = window.scrollY, byHand = 0, done = false;
+  let timer = 0, coaching = 0;
   const nearEnd = () => window.scrollY > document.documentElement.scrollHeight - window.innerHeight * 1.5;
-  const toggle = (on) => button.classList.toggle('is-visible', on && !done && !nearEnd());
+  // ¿hay un carrusel ocupando el centro de la pantalla?
+  const onCarousel = () => [...document.querySelectorAll('.complex-carousel, .app-slider')].some((el) => {
+    const box = el.getBoundingClientRect(), middle = window.innerHeight / 2;
+    return box.top < middle && box.bottom > middle;
+  });
+
+  function show(coach) {
+    if (nearEnd()) return hide();
+    const side = onCarousel();
+    if (coach) {
+      title.textContent = side ? 'Desliza de lado' : 'Desliza hacia abajo';
+      detail.textContent = side ? 'para ver más · hacia abajo para seguir'
+        : touch.matches ? 'Apoya el dedo y súbelo' : 'Usa la rueda del mouse o el panel táctil';
+    } else {
+      title.textContent = side ? 'De lado o hacia abajo' : touch.matches ? 'Desliza hacia abajo' : 'Baja para ver más';
+      detail.textContent = '';
+    }
+    button.classList.toggle('is-coach', coach);
+    button.classList.toggle('is-side', side);
+    button.classList.toggle('is-mouse', !touch.matches);
+    button.classList.add('is-visible');
+  }
+
+  function hide() { button.classList.remove('is-visible'); }
 
   function schedule(delay = IDLE_SHOW) {
     clearTimeout(timer);
-    timer = setTimeout(() => toggle(true), delay);
+    timer = setTimeout(() => show(false), delay);
   }
 
-  function hide(event) {
-    if (event?.target instanceof Node && button.contains(event.target)) return;
-    toggle(false);
+  // Cualquier gesto esconde la píldora; la guía se queda hasta que la persona avance.
+  function interrupt(event) {
+    if (coaching || (event?.target instanceof Node && button.contains(event.target))) return;
+    hide();
     schedule();
   }
 
-  function onScroll() {
-    const moved = window.scrollY - lastY;
-    lastY = window.scrollY;
-    if (nearEnd()) return toggle(false);
-    if (isAutoScrolling()) return;        // mientras baja sola, el aviso acompaña
-    if (moved > 0) byHand += moved;
-    if (byHand > window.innerHeight * LEARNED) done = true;
-    toggle(false);
+  function endCoach() {
+    clearTimeout(coaching);
+    coaching = 0;
+    hide();
     schedule();
   }
 
-  button.addEventListener('click', () => window.scrollBy({ top: window.innerHeight * 0.8, behavior: 'smooth' }));
-  for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown']) window.addEventListener(type, hide, { passive: true });
-  window.addEventListener('scroll', onScroll, { passive: true });
+  mountScrollConfusion({
+    isAutoScrolling,
+    onUnderstood: endCoach,
+    onLost() {
+      clearTimeout(timer);
+      clearTimeout(coaching);
+      coaching = setTimeout(endCoach, COACH_TIME);
+      show(true);
+    },
+  });
+
+  button.addEventListener('click', () => {
+    window.scrollBy({ top: window.innerHeight * 0.8, behavior: 'smooth' });
+    endCoach();
+  });
+  for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown']) window.addEventListener(type, interrupt, { passive: true });
+  window.addEventListener('scroll', () => {
+    if (nearEnd()) return hide();
+    if (!isAutoScrolling()) interrupt();          // mientras baja sola, la píldora acompaña
+  }, { passive: true });
   schedule(FIRST_SHOW);
 }

@@ -59,6 +59,13 @@ export function mountAppSlider(root) {
     const stageH = runway.firstElementChild?.offsetHeight || innerHeight;
     return MathUtils.clamp(-runway.getBoundingClientRect().top / Math.max(1, runway.offsetHeight - stageH), 0, 1);
   };
+  // posición de la página en la que queda al frente cada celular
+  root.scrollStops = () => {
+    if (!runway) return null;
+    const top = runway.getBoundingClientRect().top + scrollY;
+    const travel = runway.offsetHeight - (runway.firstElementChild?.offsetHeight || innerHeight);
+    return SHOTS.map((_, i) => top + (i / (COUNT - 1)) * travel);
+  };
   function follow() {
     if (spread < 1) return;
     followTween?.kill();
