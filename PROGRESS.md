@@ -367,6 +367,8 @@ Código hecho, **migración 0002 aún NO aplicada en Supabase** (usar PROMPT_CLA
 - "Mis rutinas guardadas" lista las rutinas semanales (Seleccionar, Duplicar, Eliminar); al tocar una se abren sus días. Dentro: Cambiar nombre y "Usar como activa".
 - El plan antiguo de días sueltos se migra solo a una rutina llamada "Mi plan".
 
+
+> Landing (28 nov 2026): murciélago v2 de 28 huesos (`bat-work/rig_v2.py` + `bat-work/optimizar_glb.py`), precios de las poleras en `src/indumentaria-precios.js` (son de ejemplo), imágenes livianas en `public/indumentaria/` y caché `public/sw.js`.
 ## Ejercicios extra y búsqueda en español
 - 30 ejercicios nuevos (`src/data/plyometrics_extra.json`, imágenes en `public/exercises`), migración `0021_plyo_extra_exercises.sql` (aplicar en Supabase).
 - `src/app/exercise-i18n.js`: nombres/pasos/alias en español (`src/data/exercise_es.json`), equipo y músculos traducidos, búsqueda con sinónimos ES/EN, sin tildes y con tolerancia a errores.

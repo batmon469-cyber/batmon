@@ -237,6 +237,10 @@ export function createFluidCursor(canvas, config) {
     blit(null);
   }
 
+  const IDLE_AFTER = 5000;
+  let active = false;
+  let lastInput = 0;
+
   function frame() {
     const now = Date.now();
     let dt = (now - lastTime) / 1000;
@@ -249,6 +253,8 @@ export function createFluidCursor(canvas, config) {
     }
     step(dt);
     render();
+    // sin movimiento por unos segundos la tinta ya no se ve: se duerme para no gastar batería ni fluidez
+    if (now - lastInput > IDLE_AFTER) { clearDye(); render(); rafId = null; return; }
     rafId = requestAnimationFrame(frame);
   }
 
@@ -265,7 +271,11 @@ export function createFluidCursor(canvas, config) {
     if (lastPoint) {
       const dx = (x - lastPoint.x) * config.SPLAT_FORCE * sensitivity;
       const dy = (y - lastPoint.y) * config.SPLAT_FORCE * sensitivity;
-      if (dx !== 0 || dy !== 0) splatQueue.push({ x, y, dx, dy });
+      if (dx !== 0 || dy !== 0) {
+        splatQueue.push({ x, y, dx, dy });
+        lastInput = Date.now();
+        if (active && rafId === null) { lastTime = lastInput; rafId = requestAnimationFrame(frame); }
+      }
     }
     lastPoint = { x, y };
   }
@@ -321,11 +331,13 @@ export function createFluidCursor(canvas, config) {
   }
 
   function start() {
-    lastTime = Date.now();
+    active = true;
+    lastInput = lastTime = Date.now();
     rafId = requestAnimationFrame(frame);
   }
 
   function stop() {
+    active = false;
     if (rafId) cancelAnimationFrame(rafId);
     rafId = null;
   }
@@ -362,6 +374,6 @@ export function createFluidCursor(canvas, config) {
     start,
     stop,
     clear: clearDye,
-    isRunning: () => rafId !== null
+    isRunning: () => active
   };
 }

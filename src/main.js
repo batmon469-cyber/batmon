@@ -6,7 +6,11 @@ import { createFluidCursor } from './fluid-cursor.js';
 const canvas = document.getElementById("fluid");
 const config = { ...defaultConfig, inkColor: defaultConfig.inkColor.slice() };
 const mobileCursor = window.matchMedia("(max-width: 640px)");
-if (mobileCursor.matches) config.SPLAT_RADIUS = 0.00026;
+if (mobileCursor.matches) {
+  config.SPLAT_RADIUS = 0.00026;
+  config.RESOLUTION = 384;              // en teléfono se ve igual y trabaja la mitad
+  config.PRESSURE_ITERATIONS = 18;
+}
 
 let fluid = null;
 mobileCursor.addEventListener("change", (event) => {
@@ -40,14 +44,15 @@ function onScroll() {
   header.classList.toggle("scrolled", window.scrollY > 40);
   const rect = visual.getBoundingClientRect();
   const vh = window.innerHeight || 800;
-  const p = Math.max(0, Math.min(1, (vh - rect.top) / (vh + rect.height)));
   const mobile = window.matchMedia("(max-width: 760px)").matches;
+  // en móvil llega a su tamaño completo cuando la imagen está a media pantalla
+  const p = Math.max(0, Math.min(1, (vh - rect.top) / (mobile ? vh * 0.55 : vh + rect.height)));
   const maxW = mobile
     ? Math.max(260, window.innerWidth - 32)
     : Math.min(1000, Math.max(260, window.innerWidth - 96));
   // En móvil el ancho inicial debe ser claramente menor para que el crecimiento
   // al entrar en «En cada ruta, un Crowd» se perciba igual que en escritorio.
-  const minW = mobile ? Math.min(190, Math.max(140, maxW * 0.48)) : Math.min(320, maxW);
+  const minW = mobile ? Math.round(maxW * 0.62) : Math.min(320, maxW);
   const w = Math.round(minW + (maxW - minW) * p);
   visual.style.width = w + "px";
   visual.style.height = Math.round(w * (941 / 1672)) + "px";
@@ -75,7 +80,7 @@ const carouselLoader = new IntersectionObserver(([entry]) => {
   import('./complex-carousel.js').then(({ mountComplexCarousel }) => {
     if (!pageIsClosing) disposeComplexCarousel = mountComplexCarousel();
   });
-}, { rootMargin: '240px 0px' });
+}, { rootMargin: '100% 0px' });
 if (carouselRoot) carouselLoader.observe(carouselRoot);
 const apparelRoot = document.getElementById('indumentaria');
 const apparelLoader = new IntersectionObserver(([entry]) => {
@@ -84,18 +89,27 @@ const apparelLoader = new IntersectionObserver(([entry]) => {
   import('./indumentaria-gallery.js').then(({ mountApparelGallery }) => {
     if (!pageIsClosing) disposeApparelGallery = mountApparelGallery();
   });
-}, { rootMargin: '240px 0px' });
+}, { rootMargin: '150% 0px' });
 let disposeApparelGallery = () => {};
 const appRoot = document.getElementById('app-slider');
 const appLoader = new IntersectionObserver(([entry]) => {
   if (!entry.isIntersecting) return;
   appLoader.disconnect();
   import('./app-slider.js').then(({ mountAppSlider }) => { if (!pageIsClosing) mountAppSlider(appRoot); });
-}, { rootMargin: '300px 0px' });
+}, { rootMargin: '120% 0px' });
 if (appRoot) appLoader.observe(appRoot);
 // Murciélago que vuela con el scroll (se carga cuando la página ya está lista)
-const startBat = () => import('./bat-flight.js').then(({ mountBatFlight }) => { if (!pageIsClosing) mountBatFlight().catch((e) => { console.warn('Murciélago no disponible', e); const h = document.querySelector('.bc-mark-frame img'); if (h) h.src = '/hero-batmon.png'; }); });
-if (document.readyState === 'complete') startBat(); else addEventListener('load', startBat, { once: true });
+// Se pide en cuanto está la imagen de portada. Con «ahorro de datos» o red 2G se muestra la portada completa, sin 3D.
+const heroImage = document.querySelector('.bc-mark-frame img');
+const showStillHero = () => { if (heroImage) heroImage.src = '/hero-batmon.webp'; };
+const startBat = () => import('./bat-flight.js')
+  .then(({ mountBatFlight }) => (pageIsClosing ? null : mountBatFlight()))
+  .catch((error) => { console.warn('Murciélago no disponible', error); showStillHero(); });
+const network = navigator.connection;
+if (network?.saveData || /2g/.test(network?.effectiveType || '')) showStillHero();
+else if (!heroImage || heroImage.complete) startBat();
+else heroImage.addEventListener('load', startBat, { once: true });
+if (import.meta.env.PROD && 'serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}), { once: true });
 if (apparelRoot) apparelLoader.observe(apparelRoot);
 window.addEventListener('pagehide', () => {
   pageIsClosing = true;

@@ -74,7 +74,7 @@ html, body {
 #visual { display: block; margin: 0 auto; border-radius: 12px; object-fit: cover; max-width: 100%; transition: width .1s linear, height .1s linear; }
 
 .apparel-gallery { position: relative; }
-.apparel-runway { position: relative; height: 1200svh; }
+.apparel-runway { position: relative; height: 1400svh; }
 .apparel-stage { position: sticky; top: 70px; height: calc(100vh - 70px); height: calc(100lvh - 70px); overflow: hidden; perspective: 1000px; isolation: isolate; }
 .apparel-type { position: absolute; z-index: 1; inset: 0; overflow: hidden; color: #c90020; font-family: 'Anton', sans-serif; font-weight: 400; text-align: center; pointer-events: none; }
 .apparel-section-heading { position: absolute; top: 5%; left: 50%; transform: translateX(-50%); color: #0d0d0c; font: 400 clamp(28px, 5vw, 52px)/.95 Anton, sans-serif; letter-spacing: 0; text-transform: uppercase; white-space: nowrap; }
@@ -102,37 +102,49 @@ html, body {
 .footer .tag { margin-top: 28px; font-weight: 500; font-size: 10px; letter-spacing: 0.18em; color: #8a8a84; text-transform: uppercase; }
 
 @media (max-width: 760px) {
-  .complexes { padding-top: 8vh; }
-  .complexes .center { margin-bottom: 8px; }
-  .complexes h2 { font-size: clamp(26px, 7vw, 38px); line-height: .98; }
-  .complex-carousel-scroll { height: 280svh; }
-  .complex-carousel { top: 14svh; height: 72svh; touch-action: pan-y pinch-zoom; }
-  .bc-header { padding: 12px 16px; flex-wrap: nowrap; gap: 8px; }
+  .bc-header { padding: 8px 16px; flex-wrap: nowrap; gap: 8px; }
   .bc-nav { order: 3; width: auto; justify-content: flex-end; gap: 14px; flex-wrap: nowrap; }
   .bc-nav a:not(:last-child) { display:none; }
-  .bc-nav a:last-child { min-height:44px; display:flex; align-items:center; padding:0 14px; border:1px solid #0d0d0c; border-radius:999px; font-weight:700; }
-  .bc-hero__title { font-size: 16vw; }
-  .hero { padding-top:10vh; padding-bottom:8vh; }
-  .bc-row { grid-template-columns: 1fr; gap:20px; margin-top:5vh; }
-  .bc-row p { font-size:16px; }
-  .bc-mark-frame { max-width:220px; margin:auto; }
-  .cards { grid-template-columns: 1fr; }
-  .hero, .footer { padding-left: 16px; padding-right: 16px; }
-  .apparel-title-top { top: 22%; }
-  .apparel-section-heading { top: 5%; font-size: clamp(28px, 7vw, 38px); }
-  .apparel-title-top { font-size: clamp(40px, 11vw, 64px); }
+  .bc-nav a:last-child { min-height:44px; display:flex; align-items:center; padding:0 18px; border:1px solid #0d0d0c; border-radius:999px; font-weight:700; }
+
+  /* portada: título → murciélago → textos, todo con el mismo ritmo de 16/24 px */
+  .hero { padding: 32px 24px 48px; }
+  .eyebrow { font-size: 10px; letter-spacing: .16em; margin-bottom: 12px; text-wrap: balance; }
+  .bc-hero__title { font-size: 17vw; }
+  .bc-row { grid-template-columns: 1fr; gap: 16px; margin-top: 20px; }
+  .bc-row .bc-mark-frame { order: -1; width: min(44vw, 176px); max-width: none; margin: 0 auto 8px; }
+  .bc-row p { font-size: 15px; max-width: 34ch; margin: 0 auto; text-wrap: balance; }
+
+  .center { padding: 0 24px; }
+  .label { margin-bottom: 8px; }
+  .community { padding: 24px 0 32px; }
+  .visual-wrap { padding: 0 16px; margin-top: 24px; }
+
+  .complexes { padding: 32px 0 0; }
+  .complexes .center { margin-bottom: 0; }
+  .complexes h2 { font-size: clamp(28px, 8vw, 38px); line-height: 1; text-wrap: balance; }
+  .complex-carousel-scroll { height: 260svh; }
+  .complex-carousel { top: 14svh; height: 72svh; touch-action: pan-y pinch-zoom; }
+
+  .apparel-runway { height: 1300svh; }
+  .apparel-stage { top: 61px; height: calc(100vh - 61px); height: calc(100lvh - 61px); }
+  .app-stage { top: 61px; height: calc(100vh - 61px); height: calc(100lvh - 61px); }
+  .apparel-section-heading { top: 4%; font-size: clamp(28px, 8vw, 38px); }
+  .apparel-title-top { top: 17%; font-size: clamp(40px, 12vw, 64px); }
   .apparel-title-middle { top: 46%; font-size: clamp(12px, 4vw, 19px); }
-  .apparel-title-bottom { top: 61%; font-size: clamp(40px, 11vw, 66px); }
-  .apparel-stage { top: 52px; height: calc(100vh - 52px); height: calc(100lvh - 52px); }
-  .app-stage { top: 52px; height: calc(100vh - 52px); height: calc(100lvh - 52px); }
+  .apparel-title-bottom { top: 66%; font-size: clamp(40px, 12vw, 66px); }
   .apparel-fallback img { width: 82vw; height: 68svh; }
-  .center { padding:0 16px; }
-  .visual-wrap { padding:0 16px; margin-top:4vh; }
-  .community { padding-bottom:9vh; }
-  .bc-card { padding:18px; }
-  .bc-pill { min-height:52px; min-width:min(88vw,360px); display:inline-flex; align-items:center; justify-content:center; }
-  .footer .bc-pill { position:fixed; z-index:90; left:16px; right:16px; bottom:calc(12px + env(safe-area-inset-bottom)); background:#0d0d0c; color:#fff; box-shadow:0 4px 18px #0002; }
-  .footer { padding-bottom:100px; }
+
+  .bat-final { padding-top: 60svh; padding-bottom: 24px; }
+  .bat-final img#bat-poster { width: min(74vw, 320px); height: auto; aspect-ratio: 1078 / 1916; }
+
+  .cards { grid-template-columns: 1fr; }
+  .bc-card { padding: 18px; }
+  .footer { padding: 48px 24px 32px; }
+  .footer h3 { margin-bottom: 20px; }
+  .bc-pill { min-height: 52px; width: min(100%, 360px); display: inline-flex; align-items: center; justify-content: center; }
+  .footer .bc-pill { background: #0d0d0c; color: #fff; box-shadow: 0 4px 18px #0002; }
+  .footer .tag { margin-top: 20px; }
 }
 
 .fallback {
@@ -169,10 +181,9 @@ html, body {
 
 .credits { max-width: 760px; margin: 0 auto; padding: 18px 16px calc(24px + env(safe-area-inset-bottom)); text-align: center; font-size: 10px; line-height: 1.6; color: #8a8a84; }
 .credits a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
-@media (max-width: 767px) { .credits { padding-bottom: 96px; } }
 
 /* Murciélago 3D que acompaña el scroll */
-#bat-canvas { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; z-index: 50; pointer-events: none; }
+#bat-canvas { position: fixed; left: 0; top: 0; z-index: 50; pointer-events: none; will-change: transform; }
 .bat-final { display: flex; justify-content: center; padding-top: 90svh; }
 .bat-final img { display: block; height: min(100svh, 177.8vw); width: auto; max-width: 100vw; user-select: none; -webkit-user-drag: none; }
 

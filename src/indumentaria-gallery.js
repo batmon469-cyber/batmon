@@ -22,23 +22,12 @@ import {
   WebGLRenderer,
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-
-const images = [
-  { src: '/apparel-1-polera-militar-espalda.png', alt: 'Polera Batmon Crowd, vista posterior' },
-  { src: '/apparel-2-polera-militar-frente.png', alt: 'Polera Batmon Crowd, vista frontal' },
-  { src: '/apparel-7-militar-persona.webp', alt: 'Dos corredores con la polera militar Batmon Crowd, de frente y de espalda' },
-  { src: '/apparel-3-poster-militar.png', alt: 'Nueva polera Batmon Crowd' },
-  { src: '/apparel-4-negra-espalda.webp', alt: 'Buzo manga larga Batmon Crowd, alas en la espalda' },
-  { src: '/apparel-5-negra-delante.webp', alt: 'Buzo manga larga Batmon Crowd Club, espalda' },
-  { src: '/apparel-8-negra-persona.webp', alt: 'Dos corredores con la polera negra Batmon Crowd, de frente y de espalda' },
-  { src: '/apparel-6-poster-negra.webp', alt: 'Buzos manga larga Batmon Crowd, vista de ambos diseños' },
-];
+import { drawPrice, images } from './indumentaria-precios.js';
 
 const C = {
   radius: 5,
   step: 0.535,
   pitch: -1.225493061807594,
-  spinOffset: 4.3,
   tiltX: 0.05,
   baseY: -4.4,
   cardWidth: 2.56,
@@ -47,8 +36,6 @@ const C = {
   guideRadius: 1.02,
   guideLength: 0.5,
   guideHeight: 1.15,
-  turns: 2.61,
-  entryBack: 0.91,
   fov: 65,
   camY: 2.65,
   camZ: 9.35,
@@ -58,20 +45,26 @@ const C = {
 const mobileLayout = window.matchMedia('(max-width: 760px)').matches;
 const L = mobileLayout ? { ...C, radius: 4.3, step: 0.9, cardWidth: 3.6, cardHeight: 5.2 } : C;
 const stripWidth = 2 * L.radius * L.guideRadius * 1.12;
-const turnDrop = Math.abs(L.pitch * Math.PI * 2);
 
-function containTexture(image, renderer) {
+function containTexture(image, price, renderer) {
   const canvas = document.createElement('canvas');
   canvas.width = 768;
   canvas.height = 1068;
   const ctx = canvas.getContext('2d');
-  const scale = Math.min(canvas.width / image.naturalWidth, canvas.height / image.naturalHeight);
-  const width = image.naturalWidth * scale;
-  const height = image.naturalHeight * scale;
-  ctx.drawImage(image, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
+  const paint = () => {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (!image.complete || !image.naturalWidth) return;
+    const scale = Math.min(canvas.width / image.naturalWidth, canvas.height / image.naturalHeight);
+    const width = image.naturalWidth * scale;
+    const height = image.naturalHeight * scale;
+    ctx.drawImage(image, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
+    drawPrice(ctx, price);
+  };
+  paint();
   const texture = new CanvasTexture(canvas);
   texture.colorSpace = SRGBColorSpace;
   texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+  texture.userData.repaint = () => { paint(); texture.needsUpdate = true; };
   return texture;
 }
 
@@ -104,7 +97,11 @@ export function mountApparelGallery() {
   let visible = false;
   let destroyed = false;
   let progress = 0;
-  let extraTurns = 0;
+  let goal = 0;
+  let easeRaf = 0;
+  let travelFrom = 0;
+  let spinBase = 0;
+  let travelTo = 0;
   let raf = 0;
   let batRaf = 0;
   let batHolder = null;
@@ -135,13 +132,11 @@ export function mountApparelGallery() {
 
   function draw() {
     if (!renderer || !visible || destroyed) return;
-    const entry = L.entryBack + extraTurns * Math.PI * 2;
-    const spinSpan = (L.turns + extraTurns) * Math.PI * 2;
-    const travel = entry - progress * spinSpan;
-    spin.rotation.y = L.spinOffset + travel;
+    const travel = MathUtils.lerp(travelFrom, travelTo, progress);
+    spin.rotation.y = spinBase + travel;
     spin.position.y = L.pitch * travel;
-    const guideTravel = entry - (1 - progress) * spinSpan;
-    guides.rotation.y = L.spinOffset + guideTravel;
+    const guideTravel = MathUtils.lerp(travelFrom, travelTo, 1 - progress);
+    guides.rotation.y = spinBase + guideTravel;
     guides.position.y = L.pitch * guideTravel;
 
     let hovered = -1;
@@ -170,9 +165,24 @@ export function mountApparelGallery() {
     if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(); });
   }
 
+  // Las fotos siguen al scroll con suavidad (sin saltos al deslizar rápido en el teléfono).
   function setProgress() {
     const distance = Math.max(1, root.offsetHeight - stage.clientHeight);
-    progress = MathUtils.clamp(-root.getBoundingClientRect().top / distance, 0, 1);
+    goal = MathUtils.clamp(-root.getBoundingClientRect().top / distance, 0, 1);
+    if (!visible) progress = goal;
+    if (easeRaf) return;
+    let prev = performance.now();
+    const step = (now) => {
+      const dt = Math.min(0.25, Math.max(0, now - prev) / 1000); prev = now;
+      progress += (goal - progress) * (1 - Math.exp(-dt * 5));
+      if (Math.abs(goal - progress) < 0.0004) progress = goal;
+      apply();
+      easeRaf = progress === goal ? 0 : requestAnimationFrame(step);
+    };
+    easeRaf = requestAnimationFrame(step);
+  }
+
+  function apply() {
     if (topTitle && bottomTitle) {
       const fade = 0.28 + 0.72 * Math.sin(Math.PI * progress);
       const travel = (0.62 - progress * 1.24) * stage.clientWidth;
@@ -199,8 +209,15 @@ export function mountApparelGallery() {
       : Math.min(1, visibleWidth / stripWidth);
     rig.scale.setScalar(scale);
     rig.position.y = L.lookAtY * (1 - scale);
-    const dropBelow = L.lookAtY - (L.baseY + L.pitch * L.entryBack);
-    extraTurns = Math.ceil((dropBelow * (1 / scale - 1)) / turnDrop);
+    // El recorrido empieza con la primera foto asomando abajo y termina cuando la última sale por arriba:
+    // así no quedan tramos de pantalla vacíos al deslizar.
+    const half = Math.tan((L.fov * Math.PI) / 360) * (L.camZ - L.radius * scale);
+    const edge = half + L.cardHeight * scale * 0.15;
+    const span = images.length * L.step;               // ángulo entre la primera foto y la última (el murciélago)
+    const travelAt = (worldY) => ((worldY - rig.position.y) / scale - L.baseY) / L.pitch + span / 2;
+    travelFrom = travelAt(L.lookAtY - half * 0.6);
+    travelTo = travelAt(L.lookAtY + edge) - span;
+    spinBase = 0.45 - travelFrom;                      // la primera foto entra casi de frente
     requestDraw();
   }
 
@@ -230,13 +247,14 @@ export function mountApparelGallery() {
 
   async function initialize() {
     try {
-      const loaded = await Promise.all(images.map(async ({ src, alt }) => {
+      await Promise.race([document.fonts.load('68px Anton'), new Promise((done) => setTimeout(done, 1500))]).catch(() => {});
+      // La galería aparece enseguida y cada foto se pinta en cuanto llega (importante con internet lento).
+      const loaded = images.map(({ src, alt, price }) => {
         const image = new Image();
+        image.decoding = 'async';
         image.src = src;
-        if (image.decode) await image.decode();
-        else await new Promise((resolve, reject) => { image.onload = resolve; image.onerror = reject; });
-        return { image, alt };
-      }));
+        return { image, alt, price };
+      });
       if (destroyed) return;
       renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' });
       renderer.setClearColor(0x000000, 0);
@@ -245,18 +263,25 @@ export function mountApparelGallery() {
       const span = (count - 1) * L.step;
       const midY = span / 2 * L.pitch;
       const maxAnisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
-      textures = loaded.map(({ image }) => {
-        const texture = containTexture(image, renderer);
+      textures = loaded.map(({ image, price }) => {
+        const texture = containTexture(image, price, renderer);
         texture.anisotropy = maxAnisotropy;
+        const ready = () => { if (!destroyed) { texture.userData.repaint(); requestDraw(); } };
+        if (image.complete && image.naturalWidth) ready(); else image.addEventListener('load', ready, { once: true });
         return texture;
       });
-      meshes = loaded.map(({ alt }, index) => {
+      meshes = loaded.map(({ alt, price }, index) => {
         const angle = index * L.step;
         const geometry = makeGeometry(angle, midY);
-        const material = new MeshBasicMaterial({ map: textures[index], transparent: true, alphaTest: 0.015, side: DoubleSide });
+        const material = new MeshBasicMaterial({ map: textures[index], transparent: true, alphaTest: 0.015, side: DoubleSide, forceSinglePass: true });
+        // vista por detrás, la foto (y su precio) no se ve en espejo
+        material.onBeforeCompile = (shader) => {
+          shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>',
+            'diffuseColor *= texture2D( map, gl_FrontFacing ? vMapUv : vec2( 1.0 - vMapUv.x, vMapUv.y ) );');
+        };
         const mesh = new Mesh(geometry, material);
         mesh.position.copy(cardCenter(angle, midY));
-        mesh.userData = { alt, scale: 1 };
+        mesh.userData = { alt: `${alt}, ${price} Bs`, scale: 1 };
         spin.add(mesh);
         return mesh;
       });
@@ -271,7 +296,7 @@ export function mountApparelGallery() {
         const holder = new Group();
         holder.position.copy(cardCenter(angle, midY));
         const bat = gltf.scene;
-        bat.scale.setScalar((L.cardWidth * 1.15) / 1.83);
+        bat.scale.setScalar((L.cardWidth * (mobileLayout ? 0.68 : 1.05)) / 1.83);
         // De perfil (lado derecho), cuerpo horizontal y cabeza hacia la derecha: las alas quedan de canto y solo se ven al batir
         bat.rotation.set(Math.PI / 2, 0, -Math.PI / 2, 'XYZ');
         batHolder = holder; batAngle = angle;
@@ -303,6 +328,7 @@ export function mountApparelGallery() {
         guides.add(new Line(new BufferGeometry().setFromPoints(points), guideMaterial));
       }
       resize();
+      progress = goal;
       root.classList.add('is-ready');
       setProgress();
     } catch (error) {
@@ -317,6 +343,7 @@ export function mountApparelGallery() {
     destroyed = true;
     if (raf) cancelAnimationFrame(raf);
     if (batRaf) cancelAnimationFrame(batRaf);
+    if (easeRaf) cancelAnimationFrame(easeRaf);
     intersection.disconnect();
     resizeObserver.disconnect();
     window.removeEventListener('scroll', setProgress);

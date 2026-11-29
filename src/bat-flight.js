@@ -6,13 +6,14 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 const MODEL_SPAN = 1.83;            // envergadura del modelo (unidades)
 const EMBLEM = { cx: 0.492, cy: 0.538, w: 0.787 }; // dónde está el murciélago dentro del póster (fracciones de la imagen)
+const LEAN = 0.92;                  // en vuelo se inclina hacia delante (rad): así el aleteo se ve en profundidad
 const rad = MathUtils.degToRad;
 const ss = (a, b, x) => { const t = MathUtils.clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const mix = (a, b, t) => a + (b - a) * t;
-const nearestTurn = (a) => Math.round(a / (2 * Math.PI)) * 2 * Math.PI;   // el frente más cercano (múltiplo de 360°)
+const { clamp } = MathUtils;
 
 export async function mountBatFlight() {
-  const restoreHero = () => { const h = document.querySelector('.bc-mark-frame img'); if (h) h.src = '/hero-batmon.png'; };
+  const restoreHero = () => { const h = document.querySelector('.bc-mark-frame img'); if (h) h.src = '/hero-batmon.webp'; };
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) { restoreHero(); return () => {}; }
   const poster = document.getElementById('bat-poster');
   const hero = document.querySelector('.bc-mark-frame img');   // la imagen de la portada, de donde despega
@@ -41,43 +42,49 @@ export async function mountBatFlight() {
   act.Volar.setEffectiveWeight(1);
   const weights = { Volar: 1, Picada: 0, Planear: 0, Reposo: 0 };
 
-  let W = 0, H = 0, vw = 1440, K = 1;
+  let W = 0, H = 0, K = 1, box = 0, dpr = 1;
   let hideA = 1e9, hideB = 1e9, dives = [], waypoints = [], finalTop = 0, landStart = 0, landEnd = 0, diveA = 0, diveB = 0;
   const top = (sel) => { const el = document.querySelector(sel); return el ? el.getBoundingClientRect().top + scrollY : 0; };
   const hgt = (sel) => document.querySelector(sel)?.offsetHeight || 0;
 
   function layout() {
-    W = innerWidth; H = innerHeight; vw = W;
-    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); renderer.setSize(W, H, false);
-    canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
-    camera.left = -W / 2; camera.right = W / 2; camera.top = H / 2; camera.bottom = -H / 2; camera.updateProjectionMatrix();
-    K = W < 768 ? 1.55 : 1;                 // en móvil el murciélago es proporcionalmente más grande
+    W = innerWidth; H = innerHeight;
+    K = W < 768 ? 0.95 : 1.1;
+    // El lienzo es solo un cuadro alrededor del murciélago (no toda la pantalla): mucho menos trabajo para el teléfono.
+    const biggest = Math.max(0.36 * Math.min(W, 1100) * K, (hero?.offsetWidth || 0) * EMBLEM.w, (poster?.offsetWidth || 0) * EMBLEM.w);
+    const side = Math.ceil(biggest * 1.5), ratio = Math.min(devicePixelRatio || 1, W < 768 ? 1.75 : 2);
+    if (side !== box || ratio !== dpr) {
+      box = side; dpr = ratio;
+      renderer.setPixelRatio(dpr); renderer.setSize(box, box, false);
+      canvas.style.width = canvas.style.height = box + 'px';
+      camera.left = -box / 2; camera.right = box / 2; camera.top = box / 2; camera.bottom = -box / 2; camera.updateProjectionMatrix();
+    }
     const T = Object.fromEntries(Object.entries(secs).map(([k, s]) => [k, top(s)]));
     const hCom = hgt(secs.com), hCpl = hgt(secs.cpl), hApp = hgt(secs.app), hInd = hgt(secs.ind);
     const Rn = Math.max(1, hInd - H);                 // recorrido fijo de Indumentaria (las poleras suben)
-    // [scrollY, x, y, ancho (fracción de pantalla), yaw°, alabeo°]
+    // [scrollY, x, y, ancho (fracción de pantalla)] · el rumbo y el alabeo salen del propio movimiento
     waypoints = [
-      [0, 0.80, 0.30, 0.30, -38, 8],
-      [H * 0.6, 0.24, 0.40, 0.27, 50, -9],
-      [T.com + hCom * 0.1, 0.74, 0.34, 0.26, 95, 10],
-      [T.com + hCom * 0.7, 0.22, 0.52, 0.27, 180, -9],
-      [T.cpl + hCpl * 0.15, 0.72, 0.30, 0.26, 255, 10],
-      [T.cpl + hCpl * 0.8, 0.30, 0.50, 0.27, 320, -8],
-      [T.ind - H * 0.55, 0.50, 0.30, 0.27, 360, 0],
+      [0, 0.80, 0.30, 0.30],
+      [H * 0.6, 0.24, 0.40, 0.27],
+      [T.com + hCom * 0.1, 0.76, 0.34, 0.25],
+      [T.com + hCom * 0.7, 0.22, 0.52, 0.26],
+      [T.cpl + hCpl * 0.15, 0.74, 0.30, 0.25],
+      [T.cpl + hCpl * 0.8, 0.28, 0.50, 0.26],
+      [T.ind - H * 0.55, 0.50, 0.30, 0.27],
     ];
     // Indumentaria: al llegar cae en picada; dentro de la galería va como una foto más de la espiral (la dibuja la propia galería)
     const indEnd = T.ind + Rn;
     dives = [[T.ind - H * 0.5, T.ind - H * 0.35, T.ind, T.ind + H * 0.3], [indEnd - H * 0.05, indEnd + H * 0.05, T.app, T.app + H * 0.3]];
-    waypoints.push([T.ind - H * 0.4, 0.50, 0.45, 0.30, 360, 0], [T.ind + H * 0.2, 0.50, 1.35, 0.36, 360, 0]);
+    waypoints.push([T.ind - H * 0.4, 0.50, 0.45, 0.30], [T.ind + H * 0.2, 0.50, 1.35, 0.36]);
     hideA = T.ind + H * 0.25; hideB = indEnd - H * 0.1;
-    waypoints.push([hideB, 0.60, -0.40, 0.30, 360, 0], [indEnd, 0.60, -0.30, 0.30, 360, 0], [T.app + H * 0.1, 0.50, 0.50, 0.32, 360, 0]);
+    waypoints.push([hideB, 0.60, -0.40, 0.30], [indEnd, 0.60, -0.30, 0.30], [T.app + H * 0.1, 0.50, 0.50, 0.30]);
     // App (fija): vuela por detrás de los celulares
-    waypoints.push([T.app + hApp * 0.3, 0.22, 0.50, 0.26, 470, -8], [T.app + hApp * 0.6, 0.80, 0.42, 0.26, 520, 8], [T.app + hApp * 0.85, 0.30, 0.56, 0.26, 580, -8]);
+    waypoints.push([T.app + hApp * 0.3, 0.20, 0.50, 0.25], [T.app + hApp * 0.6, 0.80, 0.42, 0.25], [T.app + hApp * 0.85, 0.28, 0.56, 0.25]);
     finalTop = poster ? poster.getBoundingClientRect().top + scrollY : T.fin;
     const ph = poster ? poster.offsetHeight : H;
     landEnd = finalTop - (H - ph) / 2;                // póster centrado en pantalla
     landStart = landEnd - H * 0.95;
-    waypoints.push([landStart, 0.62, 0.12, 0.28, 700, 6]);
+    waypoints.push([landStart, 0.62, 0.12, 0.27]);
     waypoints.sort((a, b) => a[0] - b[0]);
   }
 
@@ -90,80 +97,87 @@ export async function mountBatFlight() {
     return w[w.length - 1].slice(1);
   }
 
-  // estado suavizado
-  const S = { x: 0, y: 0, span: 0, yaw: 0, roll: 0, pitch: 0, ready: false, flap: 1 };
-  let fadeV = 0, frontNow = true, last = performance.now(), raf = 0, running = true, lastY = scrollY, t0 = last;
+  // estado: posición con inercia (muelle amortiguado) y orientación suavizada
+  const S = { x: 0, y: 0, vx: 0, vy: 0, span: 0, yaw: 0, roll: 0, pitch: 0, ready: false, boost: 0, glide: 0 };
+  let fadeV = 0, frontNow = true, shown = true, last = performance.now(), raf = 0, running = true, lastY = scrollY, t0 = last;
+  const follow = (dt, rate) => 1 - Math.exp(-dt * rate);
 
   function frame(now) {
     raf = requestAnimationFrame(frame);
-    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    const dt = Math.max(0.001, Math.min(0.05, (now - last) / 1000)); last = now;
     const t = (now - t0) / 1000;
     const y = scrollY;
-    let [px, py, pw, yaw, roll] = pathAt(y);
-    let X = px * W, Y = py * H, span = pw * Math.min(W, 1100) * K * (W < 768 ? 1 : 1.1), pitch = 0, rollRad = rad(roll), yawRad = rad(yaw);
+    const [px, py, pw] = pathAt(y);
+    let X = px * W, Y = py * H, span = pw * Math.min(W, 1100) * K;
 
-    // picada: cabeza abajo, alas recogidas, con ligera oscilación
+    // picada: cabeza abajo y alas recogidas
     let dive = 0;
     for (const [a, b, c, d] of dives) dive = Math.max(dive, ss(a, b, y) * (1 - ss(c, d, y)));
-    rollRad = mix(rollRad, Math.PI, dive); yawRad = mix(yawRad, nearestTurn(yawRad), dive);
-    X += Math.sin(t * 7) * 6 * dive;
-
-    // aterrizaje exacto sobre el murciélago del póster
-    const land = ss(landStart, landEnd, y);
-    let rest = 0;
-    if (poster && land > 0) {
-      const r = poster.getBoundingClientRect();
-      const tx = r.left + r.width * EMBLEM.cx, ty = r.top + r.height * EMBLEM.cy, tw = r.width * EMBLEM.w;
-      const e = land * land * (3 - 2 * land);
-      X = mix(X, tx, e); Y = mix(Y, ty, e); span = mix(span, tw, e);
-      yawRad = mix(yawRad, nearestTurn(yawRad), ss(0.45, 1, land)); rollRad = mix(rollRad, 0, ss(0.35, 1, land));
-      rest = ss(0.8, 1, land);
-    }
-    // despegue: parte exactamente del murciélago de la imagen de la portada y se va al abrir el scroll
+    // aterrizaje exacto sobre el murciélago del póster y despegue exacto desde el de la portada
+    const land = poster ? ss(landStart, landEnd, y) : 0;
     const take = hero ? 1 - ss(0, H * 0.75, y) : 0;
-    if (hero && take > 0) {
-      const r = hero.getBoundingClientRect();
-      const tx = r.left + r.width * EMBLEM.cx, ty = r.top + r.height * EMBLEM.cy, tw = r.width * EMBLEM.w;
-      const e = take * take * (3 - 2 * take);
-      X = mix(X, tx, e); Y = mix(Y, ty, e); span = mix(span, tw, e);
-      yawRad = mix(yawRad, nearestTurn(yawRad), ss(0.3, 1, take)); rollRad = mix(rollRad, 0, ss(0.2, 1, take));
-      rest = Math.max(rest, ss(0.85, 1, take));
+    let rest = 0, perch = 0;
+    for (const [amount, el, from] of [[land, poster, 0.8], [take, hero, 0.85]]) {
+      if (!el || amount <= 0) continue;
+      const r = el.getBoundingClientRect();
+      const e = amount * amount * (3 - 2 * amount);
+      X = mix(X, r.left + r.width * EMBLEM.cx, e); Y = mix(Y, r.top + r.height * EMBLEM.cy, e); span = mix(span, r.width * EMBLEM.w, e);
+      perch = Math.max(perch, ss(0.3, 1, amount));
+      rest = Math.max(rest, ss(from, 1, amount));
     }
-    // delante en la portada y al aterrizar; detrás del contenido en el resto (Comunidad, Complejos, Indumentaria, App)
-    const front = y < H * 0.9 || land > 0.01;
+    // delante en la portada y al aterrizar; detrás del contenido en el resto
+    const front = take > 0.7 || land > 0.01;
     if (front !== frontNow) { frontNow = front; canvas.style.zIndex = front ? '50' : '-1'; }
-    // vuelo: vaivén vertical natural cuando no está aterrizando ni cayendo
-    const free = (1 - dive) * (1 - land) * (1 - take);
-    Y += Math.sin(t * 2.1) * 10 * free + Math.sin(t * 4.3) * 3 * free;
-    X += Math.sin(t * 1.3 + 1) * 8 * free;
-    // inclinación según la velocidad de scroll
-    const vy = (y - lastY) / Math.max(dt, 1e-3); lastY = y;
-    pitch = MathUtils.clamp(-vy / 6000, -0.35, 0.35) * free;
 
-    const k = 1 - Math.exp(-dt * (land > 0.6 || take > 0.6 ? 16 : 5));
-    if (!S.ready) { Object.assign(S, { x: X, y: Y, span, yaw: yawRad, roll: rollRad, pitch, ready: true }); }
-    else { S.x += (X - S.x) * k; S.y += (Y - S.y) * k; S.span += (span - S.span) * k; S.yaw += (yawRad - S.yaw) * k; S.roll += (rollRad - S.roll) * k; S.pitch += (pitch - S.pitch) * k; }
+    // vuelo errático de murciélago: quiebros cortos sobre la trayectoria
+    const free = (1 - dive * 0.7) * (1 - perch);
+    const wander = span * free;
+    X += wander * (Math.sin(t * 1.7) * 0.16 + Math.sin(t * 3.9 + 2) * 0.07);
+    Y += wander * (Math.sin(t * 2.3 + 1) * 0.11 + Math.sin(t * 5.3) * 0.045);
 
-    // pesos de animación: volar / picada / reposo (pose original del emblema)
-    const wantDive = dive > 0.5 ? 1 : 0;
-    const target = { Volar: (1 - wantDive) * (1 - rest), Picada: wantDive * (1 - rest), Planear: 0 };
-    for (const n of ['Volar', 'Picada', 'Planear']) { weights[n] += (target[n] - weights[n]) * (1 - Math.exp(-dt * 6)); act[n]?.setEffectiveWeight(weights[n]); }
-    // aleteo más rápido cuando se hace scroll rápido
-    const boost = 1 + Math.min(1.2, Math.abs(vy) / 1800);
-    S.flap += (boost - S.flap) * (1 - Math.exp(-dt * 3));
-    mixer.timeScale = (0.9 + 0.1 * S.flap) * (1 - rest * 0.8);
-    mixer.update(dt);
+    const scrollV = (y - lastY) / dt; lastY = y;
+    const snap = perch > 0.6;
+    if (!S.ready) Object.assign(S, { x: X, y: Y, span, ready: true });
+    if (snap) {
+      const k = follow(dt, 16);
+      S.vx = (X - S.x) * k / dt; S.vy = (Y - S.y) * k / dt; S.x += (X - S.x) * k; S.y += (Y - S.y) * k;
+    } else {
+      S.vx += ((X - S.x) * 30 - S.vx * 9.5) * dt; S.vy += ((Y - S.y) * 30 - S.vy * 9.5) * dt;
+      S.x += S.vx * dt; S.y += S.vy * dt;
+    }
+    S.span += (span - S.span) * follow(dt, snap ? 16 : 5);
+
+    // el cuerpo apunta hacia donde vuela y se ladea en los giros
+    const heading = clamp(S.vx / (W * 1.1), -1, 1), climb = clamp(-S.vy / (H * 1.1), -1, 1);
+    const roll = mix(-heading * 0.55 * free, Math.PI, dive * (1 - perch));
+    const yaw = (heading * 0.5 + Math.sin(t * 0.9) * 0.12) * free;
+    const pitch = (LEAN - climb * 0.35) * (1 - perch) * (1 - dive);
+    const q = follow(dt, snap ? 16 : 6);
+    S.roll += (roll - S.roll) * q; S.yaw += (yaw - S.yaw) * q; S.pitch += (pitch - S.pitch) * q;
+
+    // planeos cortos entre tandas de aleteo, solo cuando vuela tranquilo
+    const calm = Math.abs(scrollV) < 120 && Math.abs(climb) < 0.25;
+    S.glide += ((calm && Math.sin(t * 0.95) > 0.86 ? 1 : 0) - S.glide) * follow(dt, 5);
+    const wantDive = dive > 0.5 ? 1 : 0, awake = 1 - rest;
+    const target = { Volar: (1 - wantDive) * (1 - S.glide * 0.85) * awake, Planear: (1 - wantDive) * S.glide * 0.85 * awake, Picada: wantDive * awake };
+    for (const n of ['Volar', 'Picada', 'Planear']) { weights[n] += (target[n] - weights[n]) * follow(dt, 7); act[n]?.setEffectiveWeight(weights[n]); }
+    // aletea más fuerte al acelerar o subir, con pequeñas irregularidades
+    const effort = Math.min(1, Math.abs(scrollV) / 1800 + Math.max(0, climb));
+    S.boost += (effort - S.boost) * follow(dt, 3);
+    mixer.timeScale = (1.05 + 0.85 * S.boost + 0.12 * Math.sin(t * 2.7) * free) * (1 - rest * 0.8);
 
     // al quedar posado sobre el póster, se desvanece y deja la imagen tal cual
-    fadeV += ((land > 0.985 ? 1 : 0) - fadeV) * (1 - Math.exp(-dt * 2.6));
+    fadeV += ((land > 0.985 ? 1 : 0) - fadeV) * follow(dt, 2.6);
     const alpha = 1 - fadeV;
-    for (const m of mats) { m.opacity = alpha; m.transparent = alpha < 0.999; }
     const hidden = y > hideA && y < hideB;
-    bat.visible = !hidden && alpha > 0.01 && S.span > 2 && S.y < H * 1.6 && S.y > -H * 0.6;
-    const sc = S.span / MODEL_SPAN;
-    bat.scale.setScalar(sc);
-    bat.position.set(S.x - W / 2, -(S.y - H / 2), 0);
+    const visible = !hidden && alpha > 0.01 && S.span > 2 && S.y - box / 2 < H && S.y + box / 2 > 0;
+    if (visible !== shown) { shown = visible; canvas.style.visibility = visible ? '' : 'hidden'; }
+    if (!visible) return;                      // si no se ve, no se gasta batería dibujando
+    mixer.update(dt);
+    for (const m of mats) { m.opacity = alpha; m.transparent = alpha < 0.999; }
+    bat.scale.setScalar(S.span / MODEL_SPAN);
     bat.rotation.set(S.pitch, S.yaw, -S.roll, 'YXZ');
+    canvas.style.transform = `translate3d(${S.x - box / 2}px, ${S.y - box / 2}px, 0)`;
     renderer.render(scene, camera);
   }
 
@@ -172,7 +186,8 @@ export async function mountBatFlight() {
   addEventListener('resize', layout);
   addEventListener('load', layout);
   document.addEventListener('visibilitychange', onVis);
-  new ResizeObserver(layout).observe(document.body);
+  let pending = 0;
+  new ResizeObserver(() => { cancelAnimationFrame(pending); pending = requestAnimationFrame(layout); }).observe(document.body);
   requestAnimationFrame(() => requestAnimationFrame(() => canvas.classList.add('is-on')));
   raf = requestAnimationFrame(frame);
   return () => { cancelAnimationFrame(raf); removeEventListener('resize', layout); document.removeEventListener('visibilitychange', onVis); canvas.remove(); renderer.dispose(); };
