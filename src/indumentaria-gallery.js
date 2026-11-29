@@ -60,7 +60,7 @@ function containTexture(image, price, renderer) {
     const width = image.naturalWidth * scale;
     const height = image.naturalHeight * scale;
     ctx.drawImage(image, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
-    drawPrice(ctx, price);
+    if (price) drawPrice(ctx, price);
   };
   paint();
   const texture = new CanvasTexture(canvas);
@@ -283,7 +283,7 @@ export function mountApparelGallery() {
         };
         const mesh = new Mesh(geometry, material);
         mesh.position.copy(cardCenter(angle, midY));
-        mesh.userData = { alt: `${alt}, ${price} Bs`, scale: 1 };
+        mesh.userData = { alt: price ? `${alt}, ${price} Bs` : alt, scale: 1 };
         spin.add(mesh);
         return mesh;
       });

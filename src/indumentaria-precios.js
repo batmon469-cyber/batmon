@@ -1,14 +1,14 @@
 // Fotos de la galería de Indumentaria, sus precios y la etiqueta que se dibuja sobre cada una.
-// precios de referencia en bolivianos (editar aquí)
+// Precios de ejemplo en bolivianos (editar aquí). Solo la primera foto de cada polera lleva `price`.
 export const images = [
   { src: '/indumentaria/apparel-1-polera-militar-espalda.webp', alt: 'Polera Batmon Crowd, vista posterior', price: 80 },
-  { src: '/indumentaria/apparel-2-polera-militar-frente.webp', alt: 'Polera Batmon Crowd, vista frontal', price: 80 },
-  { src: '/indumentaria/apparel-7-militar-persona.webp', alt: 'Dos corredores con la polera militar Batmon Crowd, de frente y de espalda', price: 80 },
-  { src: '/indumentaria/apparel-3-poster-militar.webp', alt: 'Nueva polera Batmon Crowd', price: 80 },
+  { src: '/indumentaria/apparel-2-polera-militar-frente.webp', alt: 'Polera Batmon Crowd, vista frontal' },
+  { src: '/indumentaria/apparel-7-militar-persona.webp', alt: 'Dos corredores con la polera militar Batmon Crowd, de frente y de espalda' },
+  { src: '/indumentaria/apparel-3-poster-militar.webp', alt: 'Nueva polera Batmon Crowd' },
   { src: '/indumentaria/apparel-4-negra-espalda.webp', alt: 'Buzo manga larga Batmon Crowd, alas en la espalda', price: 100 },
-  { src: '/indumentaria/apparel-5-negra-delante.webp', alt: 'Buzo manga larga Batmon Crowd Club, espalda', price: 100 },
-  { src: '/indumentaria/apparel-8-negra-persona.webp', alt: 'Dos corredores con la polera negra Batmon Crowd, de frente y de espalda', price: 100 },
-  { src: '/indumentaria/apparel-6-poster-negra.webp', alt: 'Buzos manga larga Batmon Crowd, vista de ambos diseños', price: 100 },
+  { src: '/indumentaria/apparel-5-negra-delante.webp', alt: 'Buzo manga larga Batmon Crowd Club, espalda' },
+  { src: '/indumentaria/apparel-8-negra-persona.webp', alt: 'Dos corredores con la polera negra Batmon Crowd, de frente y de espalda' },
+  { src: '/indumentaria/apparel-6-poster-negra.webp', alt: 'Buzos manga larga Batmon Crowd, vista de ambos diseños' },
 ];
 
 // Precio: solo el número, mismo tamaño y misma esquina (abajo a la derecha) en todas las fotos, sin tapar la prenda.
