@@ -30,6 +30,7 @@ import {
   clearShader,
   displayShader
 } from './shaders.js';
+import { bindFluidTouch } from './fluid-touch.js';
 
 /**
  * Boots the fluid simulation on `canvas`, driven live by the shared `config`
@@ -42,7 +43,6 @@ export function createFluidCursor(canvas, config) {
   let texelX, texelY;
   let rafId = null, lastTime = 0;
   let lastPoint = null;
-  let activeTouchId = null;
   const splatQueue = [];
 
   function compile(type, source) {
@@ -237,7 +237,7 @@ export function createFluidCursor(canvas, config) {
     blit(null);
   }
 
-  const IDLE_AFTER = 5000;
+  const IDLE_AFTER = config.IDLE_AFTER || 5000;
   let active = false;
   let lastInput = 0;
 
@@ -266,56 +266,42 @@ export function createFluidCursor(canvas, config) {
     return { x, y };
   }
 
-  function pointerMove(clientX, clientY, sensitivity = 1) {
+  function wake() {
+    lastInput = Date.now();
+    if (active && rafId === null) { lastTime = lastInput; rafId = requestAnimationFrame(frame); }
+  }
+
+  function pointerMove(clientX, clientY) {
     const { x, y } = normalizedPoint(clientX, clientY);
     if (lastPoint) {
-      const dx = (x - lastPoint.x) * config.SPLAT_FORCE * sensitivity;
-      const dy = (y - lastPoint.y) * config.SPLAT_FORCE * sensitivity;
+      const dx = (x - lastPoint.x) * config.SPLAT_FORCE;
+      const dy = (y - lastPoint.y) * config.SPLAT_FORCE;
       if (dx !== 0 || dy !== 0) {
         splatQueue.push({ x, y, dx, dy });
-        lastInput = Date.now();
-        if (active && rafId === null) { lastTime = lastInput; rafId = requestAnimationFrame(frame); }
+        wake();
       }
     }
     lastPoint = { x, y };
   }
 
+  // Salpicadura de un toque: gotas en anillo que se abren hacia afuera.
+  function burst(clientX, clientY, drops = 6, spread = 0.012, force = 170) {
+    const { x, y } = normalizedPoint(clientX, clientY);
+    const aspect = canvas.clientWidth / canvas.clientHeight;
+    for (let i = 0; i < drops; i++) {
+      const angle = (i / drops) * Math.PI * 2;
+      const cos = Math.cos(angle), sin = Math.sin(angle);
+      splatQueue.push({ x: x + (cos * spread) / aspect, y: y + sin * spread, dx: cos * force, dy: sin * force });
+    }
+    wake();
+  }
+
   function bindInput() {
-    window.addEventListener("mousemove", (e) => pointerMove(e.clientX, e.clientY));
-    window.addEventListener("mouseleave", () => { lastPoint = null; });
-    window.addEventListener("touchstart", (e) => {
-      if (activeTouchId !== null || !e.changedTouches.length) return;
-      const touch = e.changedTouches[0];
-      activeTouchId = touch.identifier;
-      lastPoint = normalizedPoint(touch.clientX, touch.clientY);
-    }, { passive: true, capture: true });
-    window.addEventListener("touchmove", (e) => {
-      let touch = Array.from(e.touches).find((item) => item.identifier === activeTouchId);
-      if (!touch) touch = e.touches[0];
-      if (!touch) return;
-      if (activeTouchId === null || touch.identifier !== activeTouchId) {
-        activeTouchId = touch.identifier;
-        lastPoint = normalizedPoint(touch.clientX, touch.clientY);
-        return;
-      }
-      // Touch sampling is less consistent than mouse sampling on mobile, so
-      // amplify finger movement to make the ink react clearly to short swipes.
-      pointerMove(touch.clientX, touch.clientY, 2.2);
-    }, { passive: true, capture: true });
-    const finishTouch = (e) => {
-      const ended = Array.from(e.changedTouches).some((item) => item.identifier === activeTouchId);
-      if (!ended) return;
-      const remaining = e.touches[0];
-      if (remaining) {
-        activeTouchId = remaining.identifier;
-        lastPoint = normalizedPoint(remaining.clientX, remaining.clientY);
-      } else {
-        activeTouchId = null;
-        lastPoint = null;
-      }
-    };
-    window.addEventListener("touchend", finishTouch, { passive: true, capture: true });
-    window.addEventListener("touchcancel", finishTouch, { passive: true, capture: true });
+    const lift = () => { lastPoint = null; };
+    // solo mouse o lápiz: el navegador también simula el mouse al tocar la pantalla
+    window.addEventListener("pointermove", (e) => { if (e.pointerType !== "touch") pointerMove(e.clientX, e.clientY); });
+    document.documentElement.addEventListener("mouseleave", lift);
+    bindFluidTouch({ trace: pointerMove, lift, burst });
   }
 
   function resizeCanvas() {

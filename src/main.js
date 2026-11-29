@@ -9,10 +9,10 @@ import { mountScrollAviso } from './scroll-aviso.js';
 const canvas = document.getElementById("fluid");
 const config = { ...defaultConfig, inkColor: defaultConfig.inkColor.slice() };
 const mobileCursor = window.matchMedia("(max-width: 640px)");
-if (mobileCursor.matches) {
-  config.SPLAT_RADIUS = 0.00026;
-  config.RESOLUTION = 384;              // en teléfono se ve igual y trabaja la mitad
-  config.PRESSURE_ITERATIONS = 18;
+if (mobileCursor.matches) config.SPLAT_RADIUS = 0.00026;
+// En pantallas táctiles la tinta es más corta y liviana, para no tapar el contenido ni frenar el scroll.
+if (window.matchMedia("(pointer: coarse)").matches) {
+  Object.assign(config, { RESOLUTION: 320, PRESSURE_ITERATIONS: 16, CURL: 20, DYE_DISSIPATION: 0.945, VELOCITY_DISSIPATION: 0.96, IDLE_AFTER: 1800 });
 }
 
 let fluid = null;
