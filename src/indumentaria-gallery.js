@@ -247,7 +247,7 @@ export function mountApparelGallery() {
 
   async function initialize() {
     try {
-      await Promise.race([document.fonts.load('68px Anton'), new Promise((done) => setTimeout(done, 1500))]).catch(() => {});
+      await Promise.race([document.fonts.load('138px "Bebas Neue"'), new Promise((done) => setTimeout(done, 1500))]).catch(() => {});
       // La galería aparece enseguida y cada foto se pinta en cuanto llega (importante con internet lento).
       const loaded = images.map(({ src, alt, price }) => {
         const image = new Image();

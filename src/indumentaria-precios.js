@@ -11,25 +11,24 @@ export const images = [
   { src: '/indumentaria/apparel-6-poster-negra.webp', alt: 'Buzos manga larga Batmon Crowd, vista de ambos diseños', price: 100 },
 ];
 
-// Etiqueta de precio: mismo tamaño y misma esquina (abajo a la derecha) en todas las fotos, sin tapar la prenda.
-const TAG = { right: 672, bottom: 1056, height: 104, pad: 30 };
+// Precio: solo el número, mismo tamaño y misma esquina (abajo a la derecha) en todas las fotos, sin tapar la prenda.
+const PRICE_FONT = '"Bebas Neue", Anton, Impact, sans-serif';
+const AT = { right: 668, baseline: 1054, number: 138, unit: 54, gap: 8 };
 export function drawPrice(ctx, price) {
-  const number = String(price);
-  const big = '68px Anton, Impact, sans-serif', small = '42px Anton, Impact, sans-serif';
   ctx.save();
-  ctx.font = big;
-  const numberWidth = ctx.measureText(number).width;
-  ctx.font = small;
-  const width = numberWidth + 12 + ctx.measureText('Bs').width + TAG.pad * 2;
-  const x = TAG.right - width, y = TAG.bottom - TAG.height;
-  ctx.shadowColor = 'rgba(0,0,0,.28)'; ctx.shadowBlur = 18; ctx.shadowOffsetY = 6;
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'alphabetic';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#ffffff';              // filo blanco fino: se lee también sobre fondos oscuros o con trama
   ctx.fillStyle = '#0d0d0c';
-  ctx.beginPath(); ctx.roundRect(x, y, width, TAG.height, 28); ctx.fill();
-  ctx.shadowColor = 'transparent';
-  ctx.lineWidth = 3; ctx.strokeStyle = '#ffffff';
-  ctx.beginPath(); ctx.roundRect(x + 6, y + 6, width - 12, TAG.height - 12, 22); ctx.stroke();
-  ctx.fillStyle = '#ffffff';
-  ctx.font = big; ctx.fillText(number, x + TAG.pad, y + 77);
-  ctx.font = small; ctx.fillText('Bs', x + TAG.pad + numberWidth + 12, y + 77);
+  const write = (text, size, x) => {
+    ctx.font = `${size}px ${PRICE_FONT}`;
+    ctx.lineWidth = 9;
+    ctx.strokeText(text, x, AT.baseline);
+    ctx.fillText(text, x, AT.baseline);
+    return ctx.measureText(text).width;
+  };
+  const unit = write('Bs', AT.unit, AT.right);
+  write(String(price), AT.number, AT.right - unit - AT.gap);
   ctx.restore();
 }
