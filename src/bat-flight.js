@@ -45,7 +45,7 @@ export async function mountBatFlight() {
   const weights = { Volar: 1, Picada: 0, Planear: 0, Reposo: 0 };
 
   let W = 0, H = 0, K = 1, box = 0, dpr = 1;
-  let hideA = 1e9, hideB = 1e9, dives = [], waypoints = [], finalTop = 0, landStart = 0, landEnd = 0, diveA = 0, diveB = 0;
+  let hideA = 1e9, hideB = 1e9, dives = [], glides = [0, 1, 2, 3], waypoints = [], finalTop = 0, landStart = 0, landEnd = 0, diveA = 0, diveB = 0;
   const top = (sel) => { const el = document.querySelector(sel); return el ? el.getBoundingClientRect().top + scrollY : 0; };
   const hgt = (sel) => document.querySelector(sel)?.offsetHeight || 0;
 
@@ -74,19 +74,21 @@ export async function mountBatFlight() {
       [T.cpl + hCpl * 0.8, 0.28, 0.50, 0.26],
       [T.ind - H * 0.55, 0.50, 0.30, 0.27],
     ];
-    // Indumentaria: al llegar cae en picada; dentro de la galería va como una foto más de la espiral (la dibuja la propia galería)
+    // Indumentaria: al llegar baja en picada; dentro de la galería va como una foto más de la espiral (la dibuja la propia galería).
+    // Al salir vuelve a aparecer arriba y desciende planeando, sin voltearse, hasta la sección App.
     const indEnd = T.ind + Rn;
-    dives = [[T.ind - H * 0.5, T.ind - H * 0.35, T.ind, T.ind + H * 0.3], [indEnd - H * 0.05, indEnd + H * 0.05, T.app, T.app + H * 0.3]];
-    waypoints.push([T.ind - H * 0.4, 0.50, 0.45, 0.30], [T.ind + H * 0.2, 0.50, 1.35, 0.36]);
-    hideA = T.ind + H * 0.25; hideB = indEnd - H * 0.1;
-    waypoints.push([hideB, 0.60, -0.40, 0.30], [indEnd, 0.60, -0.30, 0.30], [T.app + H * 0.1, 0.50, 0.50, 0.30]);
+    dives = [[T.ind - H * 0.8, T.ind - H * 0.4, T.ind, T.ind + H * 0.4]];
+    waypoints.push([T.ind - H * 0.4, 0.50, 0.45, 0.30], [T.ind + H * 0.3, 0.50, 1.35, 0.34]);
+    hideA = T.ind + H * 0.35; hideB = indEnd + H * 0.2;
+    glides = [hideB - H * 0.2, hideB, T.app, T.app + H * 0.5];
+    waypoints.push([hideB, 0.68, -0.35, 0.24], [T.app + H * 0.6, 0.50, 0.48, 0.28]);
     // App (fija): vuela por detrás de los celulares
-    waypoints.push([T.app + hApp * 0.3, 0.20, 0.50, 0.25], [T.app + hApp * 0.6, 0.80, 0.42, 0.25], [T.app + hApp * 0.85, 0.28, 0.56, 0.25]);
+    waypoints.push([T.app + hApp * 0.35, 0.20, 0.50, 0.25], [T.app + hApp * 0.55, 0.80, 0.42, 0.25]);
     finalTop = poster ? poster.getBoundingClientRect().top + scrollY : T.fin;
     const ph = poster ? poster.offsetHeight : H;
     landEnd = finalTop - (H - ph) / 2;                // póster centrado en pantalla
-    landStart = landEnd - H * 0.95;
-    waypoints.push([landStart, 0.62, 0.12, 0.27]);
+    landStart = landEnd - H * 1.7;                    // aproximación larga: baja y crece sin tirones
+    waypoints.push([landStart, 0.58, 0.30, 0.26]);
     waypoints.sort((a, b) => a[0] - b[0]);
   }
 
@@ -129,7 +131,7 @@ export async function mountBatFlight() {
       rest = Math.max(rest, ss(0.55, 0.9, amount));
     }
     // delante en la portada y al aterrizar; detrás del contenido en el resto
-    const front = take > 0.7 || land > 0.01;
+    const front = take > 0.7 || land > 0.45;
     if (front !== frontNow) { frontNow = front; canvas.style.zIndex = front ? '50' : '-1'; }
 
     // vuelo errático de murciélago: quiebros cortos sobre la trayectoria
@@ -142,13 +144,13 @@ export async function mountBatFlight() {
     const snap = perch > 0.6;
     if (!S.ready) Object.assign(S, { x: X, y: Y, span, ready: true });
     if (snap) {
-      const k = follow(dt, 16);
+      const k = perch > 0.97 ? 1 : follow(dt, 16);          // ya posado: pegado a la imagen, sin retraso
       S.vx = (X - S.x) * k / dt; S.vy = (Y - S.y) * k / dt; S.x += (X - S.x) * k; S.y += (Y - S.y) * k;
     } else {
       S.vx += ((X - S.x) * 30 - S.vx * 9.5) * dt; S.vy += ((Y - S.y) * 30 - S.vy * 9.5) * dt;
       S.x += S.vx * dt; S.y += S.vy * dt;
     }
-    S.span += (span - S.span) * follow(dt, snap ? 16 : 5);
+    S.span += (span - S.span) * (perch > 0.97 ? 1 : follow(dt, snap ? 16 : 5));
 
     // el cuerpo apunta hacia donde vuela y se ladea en los giros
     const heading = clamp(S.vx / (W * 1.1), -1, 1), climb = clamp(-S.vy / (H * 1.1), -1, 1);
@@ -160,7 +162,8 @@ export async function mountBatFlight() {
 
     // planeos cortos entre tandas de aleteo, solo cuando vuela tranquilo
     const calm = Math.abs(scrollV) < 120 && Math.abs(climb) < 0.25;
-    S.glide += ((calm && Math.sin(t * 0.95) > 0.86 ? 1 : 0) - S.glide) * follow(dt, 5);
+    const descending = ss(glides[0], glides[1], y) * (1 - ss(glides[2], glides[3], y));
+    S.glide += (Math.max(calm && Math.sin(t * 0.95) > 0.86 ? 1 : 0, descending) - S.glide) * follow(dt, 4);
     const wantDive = dive > 0.5 ? 1 : 0, awake = 1 - rest;
     const target = { Volar: (1 - wantDive) * (1 - S.glide * 0.85) * awake, Planear: (1 - wantDive) * S.glide * 0.85 * awake, Picada: wantDive * awake };
     for (const n of ['Volar', 'Picada', 'Planear']) { weights[n] += (target[n] - weights[n]) * follow(dt, 7 + 10 * rest); act[n]?.setEffectiveWeight(weights[n]); }

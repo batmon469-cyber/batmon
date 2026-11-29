@@ -24,6 +24,8 @@ import {
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { drawPrice, images } from './indumentaria-precios.js';
 
+const LEAD = 0.13;   // parte del recorrido que pasa antes de que asome la primera foto
+
 const C = {
   radius: 5,
   step: 0.535,
@@ -209,15 +211,15 @@ export function mountApparelGallery() {
       : Math.min(1, visibleWidth / stripWidth);
     rig.scale.setScalar(scale);
     rig.position.y = L.lookAtY * (1 - scale);
-    // El recorrido empieza con la primera foto asomando abajo y termina cuando la última sale por arriba:
-    // así no quedan tramos de pantalla vacíos al deslizar.
+    // Primero se ven solo los títulos; después entran las fotos desde abajo y la última sale al terminar la sección.
     const half = Math.tan((L.fov * Math.PI) / 360) * (L.camZ - L.radius * scale);
-    const edge = half + L.cardHeight * scale * 0.15;
+    const edge = half + L.cardHeight * scale * 0.4;
     const span = images.length * L.step;               // ángulo entre la primera foto y la última (el murciélago)
     const travelAt = (worldY) => ((worldY - rig.position.y) / scale - L.baseY) / L.pitch + span / 2;
-    travelFrom = travelAt(L.lookAtY - half * 0.6);
+    const enter = travelAt(L.lookAtY - half - L.cardHeight * scale * 0.55);   // primera foto justo bajo la pantalla
     travelTo = travelAt(L.lookAtY + edge) - span;
-    spinBase = 0.45 - travelFrom;                      // la primera foto entra casi de frente
+    travelFrom = enter + (enter - travelTo) * LEAD;
+    spinBase = 0.45 - travelAt(L.lookAtY - half * 0.6);                        // la primera foto llega casi de frente
     requestDraw();
   }
 

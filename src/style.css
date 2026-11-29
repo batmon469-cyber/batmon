@@ -74,7 +74,7 @@ html, body {
 #visual { display: block; margin: 0 auto; border-radius: 12px; object-fit: cover; max-width: 100%; transition: width .1s linear, height .1s linear; }
 
 .apparel-gallery { position: relative; }
-.apparel-runway { position: relative; height: 1400svh; }
+.apparel-runway { position: relative; height: 1600svh; }
 .apparel-stage { position: sticky; top: 70px; height: calc(100vh - 70px); height: calc(100lvh - 70px); overflow: hidden; perspective: 1000px; isolation: isolate; }
 .apparel-type { position: absolute; z-index: 1; inset: 0; overflow: hidden; color: #c90020; font-family: 'Anton', sans-serif; font-weight: 400; text-align: center; pointer-events: none; }
 .apparel-section-heading { position: absolute; top: 5%; left: 50%; transform: translateX(-50%); color: #0d0d0c; font: 400 clamp(28px, 5vw, 52px)/.95 Anton, sans-serif; letter-spacing: 0; text-transform: uppercase; white-space: nowrap; }
@@ -126,7 +126,7 @@ html, body {
   .complex-carousel-scroll { height: 260svh; }
   .complex-carousel { top: 14svh; height: 72svh; touch-action: pan-y pinch-zoom; }
 
-  .apparel-runway { height: 1300svh; }
+  .apparel-runway { height: 1500svh; }
   .apparel-stage { top: 61px; height: calc(100vh - 61px); height: calc(100lvh - 61px); }
   .app-stage { top: 61px; height: calc(100vh - 61px); height: calc(100lvh - 61px); }
   .apparel-section-heading { top: 4%; font-size: clamp(28px, 8vw, 38px); }
@@ -135,7 +135,7 @@ html, body {
   .apparel-title-bottom { top: 66%; font-size: clamp(40px, 12vw, 66px); }
   .apparel-fallback img { width: 82vw; height: 68svh; }
 
-  .bat-final { padding-top: 60svh; padding-bottom: 24px; }
+  section.bat-final { padding-top: 12svh; padding-bottom: 24px; }
   .bat-final img#bat-poster { width: min(74vw, 320px); height: auto; aspect-ratio: 1078 / 1916; }
 
   .cards { grid-template-columns: 1fr; }
