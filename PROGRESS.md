@@ -27,7 +27,7 @@ historial). Reescrito, sin copiar código. Se omitió Strava/planes de entrenami
 
 ## ESTADO (12 nov)
 - Supabase creado (São Paulo), schema ejecutado, RLS activo, bucket receipts privado. Registro público ACTIVO (apagar cuando se registren los 10 socios).
-- Hosting (desde el 28 nov): Render, https://batmon-0504.onrender.com (repo batmon469-cyber/batmon, rama main; cada push redespliega). Build `npm ci && npm run build`, carpeta `dist`. GitHub, Supabase y Render pertenecen a la cuenta BATMON. Site URL de Supabase = esa URL. El proyecto de Vercel se eliminó.
+- Hosting (desde el 28 nov): Render, https://batmon-0504.onrender.com (repo batmon469-cyber/batmon, rama main; cada push redespliega). Build `npm ci && npm run build`, carpeta `dist`. GitHub, Supabase y Render pertenecen a la cuenta BATMON. Site URL de Supabase = esa URL. El proyecto de Vercel se eliminó. Acceso con Google: proyecto "Batmon Crowd" en Google Cloud (cuenta BATMON), publicado "En producción"; política de privacidad en `public/privacidad.html`.
 - Keep-alive GitHub Action cada 3 días con secrets SUPABASE_URL / SUPABASE_ANON_KEY (probado en verde).
 - QR real en public/qr-pago.webp. Landing enlaza a app.html (Entrar / Únete al Club).
 
