@@ -1,8 +1,9 @@
 // Consultas a Supabase de features/profile. Las pantallas piden datos aquí; no usan el cliente.
+import { myId } from '../../core/session/data.js';
 import { supabase } from '../../../supabase.js';
 
-export const profileActivities = () => supabase.from('activities').select('discipline,distance_km,duration_min,performed_on').order('performed_on', { ascending: false }).limit(400);
-export const profileWorkouts = () => supabase.from('workouts').select('kind,performed_on,duration_min').order('performed_on', { ascending: false }).limit(300);
+export const profileActivities = async () => supabase.from('activities').select('discipline,distance_km,duration_min,performed_on').eq('user_id', await myId()).order('performed_on', { ascending: false }).limit(400);
+export const profileWorkouts = async () => supabase.from('workouts').select('kind,performed_on,duration_min').eq('user_id', await myId()).order('performed_on', { ascending: false }).limit(300);
 export const friendshipStatuses = (userId) => supabase.from('friendships').select('id,status,requester,addressee').or(`requester.eq.${userId},addressee.eq.${userId}`);
 export const myPosts = (userId) => supabase.from('profile_posts').select('*').eq('user_id',userId).order('created_at',{ascending:false}).limit(150);
 export const setMyUsername = (uname) => supabase.rpc('set_my_username',{p_username:uname});
@@ -10,7 +11,7 @@ export const createSessionPost = (userId, post, fields) => supabase.from('profil
 export const updatePost = (postId, userId, fields) => supabase.from('profile_posts').update(fields).eq('id', postId).eq('user_id', userId);
 export const deletePost = (postId, userId) => supabase.from('profile_posts').delete().eq('id', postId).eq('user_id', userId);
 export const myMediaPosts = (userId) => supabase.from('profile_posts').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(120);
-export const activityPhotos = () => supabase.from('activities').select('id,discipline,activity_photos,performed_on').order('performed_on', { ascending: false }).limit(80);
+export const activityPhotos = async () => supabase.from('activities').select('id,discipline,activity_photos,performed_on').eq('user_id', await myId()).order('performed_on', { ascending: false }).limit(80);
 export const createManualPost = (moduleKey, userId, path, file) => supabase.from('profile_posts').insert({ user_id: userId, module_key: moduleKey, media_path: path, media_type: file.type.startsWith('video/') ? 'video' : 'image', caption: '', published: false, source: 'manual' });
 export const setProfilePrivacy = (next) => supabase.rpc('set_profile_privacy', { p: next });
 export const publicProfile = (personId) => supabase.rpc('public_profile', { p_user: personId });

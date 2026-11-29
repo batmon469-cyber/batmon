@@ -1,7 +1,9 @@
 // Consultas a Supabase de features/club. Las pantallas piden datos aquí; no usan el cliente.
+import { fetchAll } from '../../core/paging.js';
+import { cachedSign } from '../../core/media/signed.js';
 import { supabase } from '../../../supabase.js';
 
-export const signedEventImage = (path) => supabase.storage.from('event-media').createSignedUrl(path, 3600);
+export const signedEventImage = (path) => cachedSign(`event-media/${path}`, 3600, () => supabase.storage.from('event-media').createSignedUrl(path, 3600));
 export const listEvents = () => supabase.from('events').select('*').order('event_date', { ascending: false });
 export const eventById = (eventId) => supabase.from('events').select('*').eq('id', eventId).single();
 export const myRsvp = (userId, eventId) => supabase.from('event_rsvps').select('id,status').eq('event_id', eventId).eq('user_id', userId).maybeSingle();
@@ -9,15 +11,15 @@ export const confirmedRsvps = (eventId) => supabase.from('event_rsvps').select('
 export const saveRsvp = (userId, eventId, status) => supabase.from('event_rsvps').upsert({ event_id: eventId, user_id: userId, status, updated_at: new Date().toISOString() }, { onConflict: 'event_id,user_id' });
 export const listChallenges = () => supabase.from('club_challenges').select('*').order('starts_on', { ascending: false });
 export const myChallengeIds = (userId) => supabase.from('challenge_participants').select('challenge_id').eq('user_id', userId);
-export const allChallengeParticipants = () => supabase.from('challenge_participants').select('challenge_id');
+export const allChallengeParticipants = () => fetchAll(() => supabase.from('challenge_participants').select('challenge_id').order('id'));
 export const joinChallenge = (challengeId, userId) => supabase.from('challenge_participants').insert({ challenge_id: challengeId, user_id: userId });
 export const challengeById = (id) => supabase.from('club_challenges').select('*').eq('id', id).single();
 export const challengeLeaderboard = (id) => supabase.rpc('club_challenge_leaderboard', { p_challenge_id: id });
 export const myChallengeEntry = (userId, id) => supabase.from('challenge_participants').select('id').eq('challenge_id', id).eq('user_id', userId).maybeSingle();
 export const leaveChallenge = (userId, id) => supabase.from('challenge_participants').delete().eq('challenge_id', id).eq('user_id', userId);
 export const feedPosts = (ownerIds) => supabase.from('profile_posts').select('*').in('user_id', ownerIds).order('created_at',{ascending:false}).limit(50);
-export const postReactions = (postIds) => supabase.from('post_reactions').select('post_id,user_id').in('post_id', postIds);
-export const postComments = (postIds) => supabase.from('post_comments').select('id,post_id,user_id,body,created_at').in('post_id', postIds).order('created_at',{ascending:true});
+export const postReactions = (postIds) => fetchAll(() => supabase.from('post_reactions').select('post_id,user_id').in('post_id', postIds).order('post_id').order('user_id'));
+export const postComments = (postIds) => fetchAll(() => supabase.from('post_comments').select('id,post_id,user_id,body,created_at').in('post_id', postIds).order('created_at',{ascending:true}).order('id'));
 export const unlikePost = (userId, postId) => supabase.from('post_reactions').delete().eq('post_id', postId).eq('user_id', userId);
 export const likePost = (userId, postId) => supabase.from('post_reactions').insert({ post_id: postId, user_id: userId });
 export const addPostComment = (userId, postId, body) => supabase.from('post_comments').insert({ post_id: postId, user_id: userId, body }).select('id,post_id,user_id,body,created_at').single();
@@ -26,8 +28,8 @@ export const createPost = (row) => supabase.from('profile_posts').insert(row);
 export const acceptedFriendPairs = (userId) => supabase.from('friendships').select('requester,addressee').eq('status', 'accepted').or(`requester.eq.${userId},addressee.eq.${userId}`);
 export const sharedActivitiesBy = (owners) => supabase.from('shared_activities').select('*').in('user_id', owners).order('created_at', { ascending: false }).limit(40);
 export const activitiesByIds = (srcIds) => supabase.from('activities').select('*').in('id', srcIds);
-export const activityLikes = (ids) => supabase.from('activity_likes').select('activity_id,user_id').in('activity_id', ids);
-export const activityComments = (ids) => supabase.from('activity_comments').select('id,activity_id,user_id,body,created_at').in('activity_id', ids).order('created_at', { ascending: true });
+export const activityLikes = (ids) => fetchAll(() => supabase.from('activity_likes').select('activity_id,user_id').in('activity_id', ids).order('activity_id').order('user_id'));
+export const activityComments = (ids) => fetchAll(() => supabase.from('activity_comments').select('id,activity_id,user_id,body,created_at').in('activity_id', ids).order('created_at', { ascending: true }).order('id'));
 export const unlikeActivity = (activityId, userId) => supabase.from('activity_likes').delete().eq('activity_id', activityId).eq('user_id', userId);
 export const likeActivity = (activityId) => supabase.from('activity_likes').insert({ activity_id: activityId });
 export const addActivityComment = (activityId, body) => supabase.from('activity_comments').insert({ activity_id: activityId, body }).select('id,activity_id,user_id,body,created_at').single();

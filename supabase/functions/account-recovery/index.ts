@@ -15,6 +15,12 @@ Deno.serve(async (request) => {
     if (password.length < 8 || password.length > 128) return json({ error: 'La contraseña debe tener al menos 8 caracteres.' }, 400);
 
     const admin = adminClient();
+    // Máximo 5 intentos por usuario en una hora, para que no se pueda adivinar el número (tabla de la migración 0037).
+    const since = new Date(Date.now() - 3600000).toISOString();
+    const { count, error: countError } = await admin.from('recovery_attempts').select('id', { count: 'exact', head: true }).eq('username', username.slice(0, 64)).gte('at', since);
+    if (countError) console.error('Sin límite de intentos (¿falta la migración 0037?):', countError.message);
+    else if ((count || 0) >= 5) return json({ error: 'Demasiados intentos. Prueba dentro de una hora o avisa al administrador.' }, 429);
+    else await admin.from('recovery_attempts').insert({ username: username.slice(0, 64) });
     const { data: profile, error: lookupError } = await admin
       .from('profiles')
       .select('id, role')
@@ -27,7 +33,8 @@ Deno.serve(async (request) => {
     }
     if (!profile) return json({ error: 'El usuario y el número no coinciden con una cuenta registrada.' }, 404);
     // Para proteger el perfil administrativo, exige el proveedor con el que se creó.
-    if (profile.role === 'admin') return json({ error: 'La cuenta admin debe entrar con Google. Después configura una contraseña en Perfil → Configuración.' }, 403);
+    const { data: owner } = await admin.from('app_owner').select('user_id').eq('user_id', profile.id).maybeSingle();
+    if (profile.role !== 'member' || owner) return json({ error: 'Las cuentas del equipo no se recuperan así. Entra con Google o pide ayuda al administrador.' }, 403);
 
     const { error: updateError } = await admin.auth.admin.updateUserById(profile.id, { password });
     if (updateError) {

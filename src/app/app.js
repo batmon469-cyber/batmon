@@ -1,3 +1,4 @@
+import { showLoadError, startResilience } from './core/resilience.js';
 import './app.css';
 import { initDropdowns } from './core/dropdown.js';
 import { decorateBackButton } from './ui/back-button.js';
@@ -38,7 +39,7 @@ const goAdmin = (hash) => { location.href = `/admin.html#${hash}`; };
 async function boot(user) {
   const stopLoading=showDelayedLoading(view);
   try {
-  const [{ data: profile }, { data: membership }, { data: moduleRows }, { data: globalRows }, { data: appearance }, status, isSuper] = await Promise.all([
+  const [{ data: profile, error: profileError }, { data: membership, error: membershipError }, { data: moduleRows }, { data: globalRows }, { data: appearance }, status, isSuper] = await Promise.all([
     profileById(user.id),
     membershipStatus(user.id),
     userModules(user.id),
@@ -47,6 +48,9 @@ async function boot(user) {
     appStatus(),
     isSuperAdmin(),
   ]);
+  // Sin esto, un fallo de red mandaba a un socio ya registrado a «completar su perfil».
+  if (profileError && profileError.code !== 'PGRST116') throw profileError;
+  if (membershipError) throw membershipError;
   // Alquiler de la app: cortada = no se entra; en pausa = se ve pero no se anota. El dueño nunca queda fuera.
   const mode = isSuper ? 'open' : status?.mode || 'open';
   const manager = Boolean(status?.today) && !isSuper;
@@ -80,7 +84,7 @@ async function boot(user) {
   watch();
   } catch (error) {
     stopLoading();
-    view.innerHTML=`<p class="msg">No se pudo cargar la app: ${esc(error.message)}</p>`;
+    showLoadError(view, 'la app', error);
   }
 }
 
@@ -159,3 +163,4 @@ onAuthChange((event, session) => {
 });
 void today;
 autoEnhanceFileInputs();
+startResilience();

@@ -1,10 +1,11 @@
 // Consultas a Supabase de core/social. Las pantallas piden datos aquí; no usan el cliente.
+import { fetchAll } from '../paging.js';
 import { supabase } from '../../../supabase.js';
 
 export const acceptedFriends = (userId) => supabase.from('friendships')
     .select('requester,addressee,status').eq('status','accepted')
     .or(`requester.eq.${userId},addressee.eq.${userId}`);
-export const commentLikes = (kind, ids) => supabase.from('comment_likes').select('comment_id,user_id').eq('kind',kind).in('comment_id',ids);
+export const commentLikes = (kind, ids) => fetchAll(() => supabase.from('comment_likes').select('comment_id,user_id').eq('kind',kind).in('comment_id',ids).order('comment_id').order('user_id'));
 export const likeComment = (kind, id) => supabase.from('comment_likes').insert({ kind: kind, comment_id: id });
 export const unlikeComment = (kind, userId, id) => supabase.from('comment_likes').delete().eq('kind',kind).eq('comment_id',id).eq('user_id',userId);
 export const closeFriends = () => supabase.from('close_friends').select('friend');

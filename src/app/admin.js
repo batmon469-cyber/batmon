@@ -1,3 +1,4 @@
+import { showLoadError, startResilience } from './core/resilience.js';
 import { initDropdowns } from './core/dropdown.js';
 import './app.css';
 import { autoEnhanceFileInputs } from './ui/upload-field.js';
@@ -51,6 +52,7 @@ async function init() {
     const theme = appearance?.theme_policy === 'choice' ? localStorage.getItem(`batmon_theme_${session.user.id}`) || 'light' : appearance?.theme_policy || 'light';
     document.body.dataset.theme = theme;
     const [profile, status, isSuper] = await Promise.all([getProfile(session.user.id), appStatus(), isSuperAdmin()]);
+    if (!profile) throw new Error('No llegó tu perfil.');
     setMe(profile);
     Object.assign(billing, { status, isSuper });
     if (!isStaff() && !isSuper) { stopLoading();view.innerHTML = '<h1>Sin acceso</h1><p class="muted">Esta sección es solo para el equipo del club.</p>'; return; }
@@ -81,7 +83,7 @@ async function init() {
     watch(session.user.id);
   } catch (error) {
     stopLoading();
-    view.innerHTML = `<p class="msg">No se pudo cargar Administración: ${esc(error.message)}</p>`;
+    showLoadError(view, 'Administración', error);
   }
 }
 const watch = (userId) => startBillingWatch({ userId, status: billing.status, manager: isStaff() && can('pagos'), isSuper: billing.isSuper, anchor: view, goTo: (hash) => { location.hash = hash; } });
@@ -96,3 +98,4 @@ function showLocked(userId) {
 void monthStart;
 init();
 autoEnhanceFileInputs();
+startResilience();

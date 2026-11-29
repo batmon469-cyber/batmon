@@ -1,19 +1,22 @@
 // Consultas a Supabase de admin. Las pantallas piden datos aquí; no usan el cliente.
+import { fetchAll } from '../core/paging.js';
+import { cachedSign, forgetSigned } from '../core/media/signed.js';
+import { shrinkImage } from '../core/media/shrink.js';
 import { supabase } from '../../supabase.js';
 
 export const uploadExerciseImage = (path, file) => supabase.storage.from('exercise-media').upload(path, file, { contentType: file.type, upsert: false });
 export const exerciseImagePublicUrl = (path) => supabase.storage.from('exercise-media').getPublicUrl(path).data.publicUrl;
 export const removeExerciseImage = (path) => supabase.storage.from('exercise-media').remove([path]);
-export const listExercises = () => supabase.from('exercises').select('*').order('name');
+export const listExercises = () => fetchAll(() => supabase.from('exercises').select('*').order('name').order('id'));
 export const createExercise = (category, adminId, fields) => supabase.from('exercises').insert({ id: 'custom-' + crypto.randomUUID(), category: category, source: 'custom', created_by: adminId, ...fields });
 export const updateExercise = (id, fields) => supabase.from('exercises').update(fields).eq('id', id);
 export const deleteExercise = (id) => supabase.from('exercises').delete().eq('id', id);
 export const createExercises = (rows) => supabase.from('exercises').insert(rows);
 export const listEvents = () => supabase.from('events').select('*').order('event_date', { ascending: true });
-export const listEventRsvps = () => supabase.from('event_rsvps').select('*, profiles(id, full_name, carnet_number)');
-export const listProfileNames = () => supabase.from('profiles').select('id, full_name');
-export const signedEventImage = (path) => supabase.storage.from('event-media').createSignedUrl(path, 3600);
-export const uploadEventImage = (path, file) => supabase.storage.from('event-media').upload(path, file, { upsert: true });
+export const listEventRsvps = () => fetchAll(() => supabase.from('event_rsvps').select('*, profiles(id, full_name, carnet_number)').order('id'));
+export const listProfileNames = () => fetchAll(() => supabase.from('profiles').select('id, full_name').order('id'));
+export const signedEventImage = (path) => cachedSign(`event-media/${path}`, 3600, () => supabase.storage.from('event-media').createSignedUrl(path, 3600));
+export const uploadEventImage = async (path, file) => { forgetSigned(`event-media/${path}`); return supabase.storage.from('event-media').upload(path, await shrinkImage(file), { upsert: true }); };
 export const updateEvent = (id, row) => supabase.from('events').update(row).eq('id', id);
 export const createEvent = (row) => supabase.from('events').insert(row).select().single();
 export const createEventNotifications = (notifs) => supabase.from('event_notifications').insert(notifs);
@@ -30,8 +33,8 @@ export const updateMembership = (month, method, approvedAt, adminId, id, st, x) 
 export const deleteMembership = (id) => supabase.from('memberships').delete().eq('id', id);
 export const setMembershipStatus = (status, adminId, id) => supabase.from('memberships').update({ status: status, approved_at: status === 'approved' ? new Date().toISOString() : null, approved_by: status === 'approved' ? adminId : null }).eq('id', id);
 export const signedReceipt = (path) => supabase.storage.from('receipts').createSignedUrl(path, 3600);
-export const listMemberships = () => supabase.from('memberships').select('*').order('created_at', { ascending: false });
-export const memberOverview = () => supabase.rpc('admin_member_overview');
+export const listMemberships = () => fetchAll(() => supabase.from('memberships').select('*').order('created_at', { ascending: false }).order('id'));
+export const memberOverview = () => fetchAll(() => supabase.rpc('admin_member_overview'));
 export const setStaffPermissions = (userId, perms) => supabase.rpc('admin_set_permissions', { target: userId, perms });
 export const setRole = (userId, role) => supabase.rpc('admin_set_role', { target: userId, new_role: role });
 export const userActivities = (userId) => supabase.from('activities').select('*').eq('user_id', userId).order('performed_on', { ascending: false }).limit(100);

@@ -100,6 +100,13 @@ const m = openSheet(`<div class="sheet-h"><b>Título</b>${closeButton()}</div> �
 - Pagos que anota o corrige el dueño: `admin/pages/superadmin-pago.js` → función `save_app_payment` (`0036`). `duePreview` en `rules.js` repite la misma regla: **cambiarlas juntas**. Nunca se corta mientras un pago aprobado cubra la fecha. Si se vuelve a ejecutar la `0035`, ejecutar la `0036` después.
 - Probar en el arnés: `?club` (administrador que no es dueño), `?dias=-3` (vencimiento), `?prorroga=5`, `?modo=paused|blocked`.
 
+## Producción
+
+- El equipo del club puede leer los datos de todos (RLS): **toda consulta «mía» lleva `.eq('user_id', …)`** y hay una prueba que lo exige.
+- Supabase corta en 1000 filas: las listas que crecen usan `core/paging.js`.
+- Fotos: se reducen antes de subir (`core/media/shrink.js`) y sus direcciones firmadas se reutilizan (`core/media/signed.js`).
+- Arranque, versión nueva y sin internet: `core/resilience.js`.
+
 ## Estilos
 
 - El **orden** de los `@import` en `app.css` importa: lo de abajo manda.
