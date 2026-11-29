@@ -5,7 +5,7 @@ LEE PRIMERO: `PROGRESS.md` (estado, tablas, decisiones) y este archivo. Después
 STACK (no lo cambies)
 - Vite 5.4 multipágina, JavaScript vanilla con módulos ES, sin frameworks. Páginas: `index.html` (landing), `app.html` (socio), `admin.html` (admin).
 - Código en `src/app/`: app.js (shell, inicio, perfil, membresía y configuración), auth.js (login/registro/recuperación), running.js, plyo.js, training.js, community.js (Actividad/Miembros/Retos), admin.js (Pagos/Socios/Módulos/Ejercicios/Eventos/Retos), common.js. Estilos solo en `src/app/app.css`.
-- Backend: Supabase (Postgres + Auth + Storage + Edge Functions). Seguridad en RLS de Postgres, NO en el frontend. Sin servidor propio. Deploy: Render, sitio estático (https://batmon-0504.onrender.com), repo https://github.com/batmon469-cyber/batmon rama main (cada push redespliega). Supabase: https://kzuuqborlrvvgibksgwk.supabase.co (publishable key en `.env`, gitignored).
+- Backend: Supabase (Postgres + Auth + Storage + Edge Functions). Seguridad en RLS de Postgres, NO en el frontend. Sin servidor propio. Deploy: Render, sitio estático (https://batmon-crowd.onrender.com), repo https://github.com/batmon469-cyber/batmon rama main (cada push redespliega). Supabase: https://kzuuqborlrvvgibksgwk.supabase.co (publishable key en `.env`, gitignored).
 - GitHub Action `keepalive.yml` hace ping a Supabase cada 3 días.
 
 QUÉ HAY HECHO
