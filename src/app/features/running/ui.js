@@ -838,7 +838,7 @@ async function renderOtherDiscipline(view, ctx, discipline) {
 
 export async function renderRunning(view, ctx, discipline = 'running') {
 
-  if (!ctx.canRegister) { view.innerHTML = `<h1>${esc(DISC[discipline])}</h1><div class="card warn">Tu membresía del mes aún no está aprobada. Cuando se apruebe podrás registrar actividades. <a href="#pago">Ir a Membresía</a></div>`; return; }
+  if (!ctx.canRegister) { view.innerHTML = `<h1>${esc(DISC[discipline])}</h1><div class="card warn">${ctx.paused ? 'La app está en pausa por ahora: no se puede registrar. Avisa al administrador.' : 'Tu membresía del mes aún no está aprobada. Cuando se apruebe podrás registrar actividades. <a href="#pago">Ir a Membresía</a>'}</div>`; return; }
 
   if (discipline === 'running') return renderRun(view,ctx);
 

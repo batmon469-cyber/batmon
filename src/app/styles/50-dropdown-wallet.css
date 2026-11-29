@@ -28,6 +28,9 @@ body.appbody[data-theme="dark"] .dd-list .dd-opt.sel{box-shadow:inset 0 0 0 1px 
 /* Tarjetas de la billetera siempre opacas (aunque estén deshabilitadas) */
 body.appbody .payment-wallet .wallet-method,body.appbody .payment-wallet .wallet-method:disabled{opacity:1!important;filter:none!important;backdrop-filter:none!important}
 body.appbody .payment-wallet .wallet-method:disabled{cursor:default}
+/* Tarjeta: se ve, pero todavía no está habilitada */
+.payment-wallet .method-credit:disabled{cursor:not-allowed}
+.method-off{padding:4px 9px;border-radius:var(--radius-pill);background:#fff;color:#111;font:700 10px var(--font-body);letter-spacing:.06em;text-transform:uppercase}
 
 /* Efectivo: usa la imagen del billete de 200 Bs en vez del verde */
 body.appbody .payment-wallet .method-cash{background:linear-gradient(180deg,rgba(0,0,0,.55) 0%,rgba(0,0,0,0) 38%,rgba(0,0,0,0) 58%,rgba(0,0,0,.65) 100%),url('/billete-200.webp') center/cover no-repeat!important;text-shadow:0 1px 3px rgba(0,0,0,.85)}

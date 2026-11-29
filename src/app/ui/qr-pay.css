@@ -39,14 +39,15 @@ body.appbody[data-theme="dark"] .qr-fx{--qr-ink:#fff}
 @media(prefers-reduced-motion:reduce){.qr-fx *,.qr-fx::before{animation:none!important}.qr-fx__tiles,.qr-fx__line{display:none!important}}
 
 /* ---------- Panel de administración ---------- */
-.qr-admin{display:flex;align-items:center;gap:14px;padding:12px;margin:0 0 14px}
-.qr-admin img{width:76px;height:76px;flex:none;object-fit:contain;border-radius:var(--radius-sm);background:#fff}
-.qr-admin div{display:grid;gap:4px;min-width:0;flex:1}
+.qr-admin{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px 14px;padding:12px;margin:0 0 14px}
+.qr-admin img{width:76px;height:76px;object-fit:contain;border-radius:var(--radius-sm);background:#fff}
+.qr-admin div{display:grid;gap:4px;min-width:0}
 .qr-admin b{font:400 19px var(--font-title);letter-spacing:.02em}
 .qr-admin small{font-size:12px;color:var(--muted)}
 .qr-admin small.is-bad{color:var(--danger);font-weight:700}
 body.appbody[data-theme="dark"] .qr-admin small.is-bad{color:#e0899a}
-body.appbody .qr-admin .btn{justify-self:start;margin:4px 0 0}
+.qr-admin small.is-warn{justify-self:start;padding:2px 8px;border-radius:var(--radius-xs);background:var(--warn);color:var(--warn-ink);font-weight:700}
+body.appbody .qr-admin .btn{grid-column:1 / -1;width:100%;margin:0}
 .qr-crop{position:relative;width:max-content;max-width:calc(100% - 40px);margin:22px auto;line-height:0;touch-action:none;clip-path:inset(-20px round 14px)}
 .qr-crop canvas.qr-crop__src{display:block;max-width:100%;max-height:52dvh;width:auto;height:auto}
 .qr-crop__box{position:absolute;border:2px solid #fff;outline:2px solid var(--danger);box-shadow:0 0 0 2000px #0009;cursor:move;touch-action:none}
@@ -55,8 +56,18 @@ body.appbody .qr-admin .btn{justify-self:start;margin:4px 0 0}
 .qr-crop__box i[data-c="ne"]{right:-20px;top:-20px;cursor:nesw-resize}
 .qr-crop__box i[data-c="sw"]{left:-20px;bottom:-20px;cursor:nesw-resize}
 .qr-crop__box i[data-c="se"]{right:-20px;bottom:-20px;cursor:nwse-resize}
-.qr-preview .qr-fx{width:min(200px,60vw)}
-.qr-anims{display:flex;flex-wrap:wrap;gap:8px}
+.qr-preview .qr-fx{width:min(180px,52vw)}
+.qr-anims{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .qr-anims.is-off{opacity:.45;pointer-events:none}
-body.appbody .qr-anims button{padding:8px 14px;font-size:12px;min-height:0}
+body.appbody .qr-anims button{width:100%;margin:0;padding:10px 8px;font-size:12px;min-height:40px}
 body.appbody .qr-anims button.on{background:var(--button-ink);color:var(--button-face)}
+
+/* Editor en el teléfono: cabecera y «Guardar» siempre a la vista, recorte y vista previa compactos */
+.qr-sheet{width:min(100%,520px);overflow-x:hidden}
+.qr-sheet .sheet-h{position:sticky;top:-16px;z-index:3;margin:-16px -16px 10px;padding:14px 16px 10px;background:var(--surface)}
+.qr-sheet .qr-dates{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+body.appbody .qr-sheet .qr-dates input{width:100%;min-width:0;margin:0}
+.qr-sheet .qr-save{position:sticky;bottom:calc(-24px - env(safe-area-inset-bottom));z-index:3;margin:0 -16px;padding:8px 16px calc(14px + env(safe-area-inset-bottom));background:var(--surface);box-shadow:0 -8px 14px -10px #0005}
+.qr-sheet .qr-save .msg{margin:0 0 6px}.qr-sheet .qr-save .msg:empty{display:none}
+body.appbody .qr-sheet .qr-save .btn{width:100%;margin:0}
+@media(max-width:600px){.qr-sheet{height:100dvh;max-height:100dvh!important;border-radius:0!important}.qr-crop canvas.qr-crop__src{max-height:38dvh}}

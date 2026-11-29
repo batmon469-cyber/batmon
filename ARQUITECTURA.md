@@ -92,6 +92,13 @@ const m = openSheet(`<div class="sheet-h"><b>Título</b>${closeButton()}</div> �
 
 **Una pantalla nueva:** carpeta en `features/`, y una línea en la lista `APP` o `ADMIN` de `tests/harness/harness.js`.
 
+## Alquiler de la app (Súper Admin)
+
+- Reglas (avisos, planes, resumen): `core/billing/rules.js`, con pruebas en `tests/billing.test.js`.
+- Avisos y recarga al pausar o cortar: `ui/billing-watch.js`. Pantallas: `admin/pages/app-pago.js` y `superadmin*.js`.
+- El bloqueo real está en la base de datos (`supabase/migrations/0035_app_billing.sql`). **Una tabla nueva con datos del club debe añadirse a la lista de políticas `app_lock_*`.**
+- Probar en el arnés: `?club` (administrador que no es dueño), `?dias=-3` (vencimiento), `?modo=paused|blocked`.
+
 ## Estilos
 
 - El **orden** de los `@import` en `app.css` importa: lo de abajo manda.

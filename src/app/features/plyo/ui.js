@@ -55,7 +55,7 @@ const userDraftKey = () => `${DRAFT_KEY}_${ownerKey}`;
 
 export async function renderPlyo(view, ctx) {
   if (!ctx.canRegister) {
-    view.innerHTML = '<h1>Pliometría</h1><div class="card warn">Tu membresía del mes aún no está aprobada. Cuando se apruebe podrás registrar sesiones. <a href="#pago">Ir a Membresía</a></div>';
+    view.innerHTML = ctx.paused ? '<h1>Pliometría</h1><div class="card warn">La app está en pausa por ahora: no se puede registrar. Avisa al administrador.</div>' : '<h1>Pliometría</h1><div class="card warn">Tu membresía del mes aún no está aprobada. Cuando se apruebe podrás registrar sesiones. <a href="#pago">Ir a Membresía</a></div>';
     return;
   }
   if (ownerKey !== ctx.user.id) { ownerKey = ctx.user.id; W = null; section = 'train'; activeView = 'home'; planPage = null; dayDraft = null; editId = null; draftPlan = null; }

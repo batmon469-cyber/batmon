@@ -1,0 +1,95 @@
+/* Alquiler de la app: avisos, pantalla de corte, planes y panel del dueño. Pensado primero para el teléfono. */
+
+/* ---------- Franja de aviso, arriba de la pantalla ---------- */
+.bil-banner{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;max-width:760px;margin:0 auto;padding:10px 14px;background:var(--warn);color:var(--warn-ink)}
+.bil-banner[data-level="danger"]{background:var(--danger);color:#fff}
+.bil-banner span{display:grid;min-width:0;font-size:12px;line-height:1.35}
+.bil-banner b{font:400 16px var(--font-title);letter-spacing:.03em;text-transform:uppercase}
+body.appbody .bil-banner button.bil-banner__go{flex:none;width:auto;min-height:0;margin:0;padding:9px 14px;border:0;border-radius:var(--radius-pill);background:#fff;color:#111;box-shadow:none!important;font:700 12px var(--font-body)}
+
+/* ---------- Aviso grande ---------- */
+.modal.bil-alert{z-index:200;align-items:center;padding:16px;background:rgb(0 0 0/.72)}
+.bil-alert__box{width:min(100%,420px);max-height:92dvh;overflow:auto;padding:26px 20px 18px;border-radius:var(--radius-3xl);background:var(--warn);color:var(--warn-ink);text-align:center;box-shadow:0 20px 50px #0008;animation:bil-pop .35s cubic-bezier(.34,1.56,.64,1)}
+.bil-alert__box[data-level="danger"]{background:var(--danger);color:#fff}
+.bil-alert__mark{display:grid;place-items:center;width:72px;height:72px;margin:0 auto 12px;border:4px solid currentColor;border-radius:50%;font:400 40px/1 var(--font-title)}
+.bil-alert__box[data-level="danger"] .bil-alert__mark{animation:bil-pulse 1.4s ease-in-out infinite}
+body.appbody .bil-alert__box h2{margin:0 0 10px;color:inherit;font:400 34px/1.05 var(--font-title);letter-spacing:.02em;text-transform:uppercase}
+.bil-alert__box p{margin:0 0 18px;color:inherit;font-size:15px;line-height:1.45}
+body.appbody .modal.bil-alert .bil-alert__box button{width:100%;min-height:48px;margin:0 0 8px;border:2px solid currentColor;border-radius:var(--radius-md);background:transparent;color:inherit;box-shadow:none!important;font:700 15px var(--font-body);letter-spacing:.04em;text-transform:uppercase}
+body.appbody .modal.bil-alert .bil-alert__box button.bil-alert__go{border-color:#fff;background:#fff;color:#111}
+@keyframes bil-pop{from{transform:scale(.85)}to{transform:none}}
+@keyframes bil-pulse{50%{transform:scale(1.1)}}
+@media(prefers-reduced-motion:reduce){.bil-alert__box,.bil-alert__mark{animation:none!important}}
+
+/* ---------- Pantalla de corte ---------- */
+.bil-lock{display:grid;justify-items:center;align-content:center;gap:14px;min-height:80dvh;max-width:420px;margin:0 auto;text-align:center}
+.bil-lock h1{margin:0}
+.bil-lock .btn{width:100%;margin:0}
+
+body.appbody a.btn.settings-my-data{display:block;text-align:center;text-decoration:none}
+
+/* ---------- Pestañas internas ---------- */
+.bil-seg{display:flex;gap:6px;overflow-x:auto;margin:0 0 14px;padding:4px;border-radius:var(--radius-pill);background:var(--card-surface);scrollbar-width:none}
+.bil-seg a{flex:1 0 auto;padding:10px 9px;border-radius:var(--radius-pill);color:var(--muted);font:600 13px var(--font-body);text-align:center;text-decoration:none;white-space:nowrap}
+.bil-seg a[aria-current="page"]{background:var(--ink);color:var(--surface)}
+.bil-seg a small{display:inline-grid;place-items:center;min-width:18px;height:18px;margin-left:6px;border-radius:var(--radius-pill);background:var(--danger);color:#fff;font-size:10px}
+
+/* ---------- Estado ---------- */
+.bil-state{display:grid;gap:6px;margin:0 0 14px}
+.bil-state small{color:var(--muted);font-size:12px}
+.bil-state__big{font:400 32px/1.05 var(--font-title);letter-spacing:.02em;text-transform:uppercase}
+.bil-tag{justify-self:start;display:inline-block;padding:3px 10px;border-radius:var(--radius-pill);background:var(--ink);color:var(--surface);font:700 11px var(--font-body);letter-spacing:.04em;text-transform:uppercase}
+.bil-tag[data-level="warn"]{background:var(--warn);color:var(--warn-ink)}
+.bil-tag[data-level="danger"]{background:var(--danger);color:#fff}
+.bil-tag[data-level="off"]{background:transparent;color:var(--muted);box-shadow:inset 0 0 0 1px var(--line)}
+.bil-meter{height:8px;overflow:hidden;border-radius:var(--radius-pill);background:rgb(127 127 127/.25)}
+.bil-meter i{display:block;height:100%;background:var(--ink)}
+.bil-meter[data-level="warn"] i{background:var(--warn)}
+.bil-meter[data-level="danger"] i{background:var(--danger)}
+
+/* ---------- Planes ---------- */
+.bil-plans{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:8px 0 16px}
+body.appbody .bil-plans label{position:relative;display:grid;align-content:start;gap:3px;margin:0;padding:14px 12px;border:2px solid transparent;border-radius:var(--radius-xl);background:var(--card-surface);box-shadow:var(--card-shadow);cursor:pointer}
+body.appbody .bil-plans label:has(input:checked){border-color:var(--ink)}
+.bil-plans input{position:absolute;opacity:0;pointer-events:none}
+.bil-plans label:has(input:focus-visible){outline:2px solid var(--ink);outline-offset:2px}
+.bil-plans label>b{font:400 19px var(--font-title);letter-spacing:.02em;text-transform:uppercase}
+.bil-plans small b{color:var(--ink)}
+.bil-plans strong{font-size:21px}
+.bil-plans small{color:var(--muted);font-size:11.5px;line-height:1.35}
+.bil-plans .bil-tag{font-size:9.5px;padding:2px 8px}
+.bil-plans .bil-wide{grid-column:1 / -1}
+@media(max-width:340px){.bil-plans{grid-template-columns:1fr}}
+
+/* ---------- Ventanas de pago y lista de pagos ---------- */
+.bil-sheet .btn{width:100%}
+.bil-total{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:4px 0 8px}
+.bil-total strong{font:400 30px var(--font-title)}
+.bil-list{display:grid;gap:8px;margin:8px 0 18px}
+.bil-row{display:grid;gap:6px;margin:0}
+.bil-row__top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.bil-row b{font:400 18px var(--font-title);letter-spacing:.02em}
+.bil-row small{color:var(--muted);font-size:12px;line-height:1.4}
+.bil-actions{display:flex;flex-wrap:wrap;gap:8px}
+body.appbody .bil-actions .btn{flex:1 1 120px;width:auto;margin:0}
+
+/* ---------- Panel del dueño ---------- */
+.bil-hero{display:grid;gap:2px;margin:0 0 12px}
+.bil-hero strong{font:400 44px/1.05 var(--font-title);letter-spacing:.01em}
+.bil-hero small,.bil-stats small{color:var(--muted);font-size:11.5px;line-height:1.35}
+.bil-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 14px}
+.bil-stats .card{display:grid;align-content:start;gap:2px;margin:0;padding:12px}
+.bil-stats strong{font:400 24px/1.1 var(--font-title);overflow-wrap:anywhere}
+.bil-bars{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;align-items:end;height:150px;margin:0 0 14px}
+.bil-bars div{display:grid;grid-template-rows:1fr auto auto;justify-items:center;gap:2px;height:100%}
+.bil-bars i{align-self:end;width:100%;min-height:3px;border-radius:var(--radius-xs) var(--radius-xs) 0 0;background:var(--ink)}
+.bil-bars b{font-size:10px}.bil-bars span{color:var(--muted);font-size:10px;text-transform:uppercase}
+.bil-qr{display:grid;grid-template-columns:72px minmax(0,1fr);gap:8px 12px;align-items:center;margin:0}
+.bil-qr img{width:72px;height:72px;object-fit:contain;border-radius:var(--radius-sm);background:#fff}
+.bil-qr>div:nth-child(2){display:grid;gap:4px}
+.bil-qr .adm-sw,.bil-qr .bil-actions{grid-column:1 / -1}
+.bil-modes{display:grid;gap:8px;margin:0 0 12px}
+body.appbody .bil-modes label{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;align-items:center;margin:0;padding:12px;border:2px solid transparent;border-radius:var(--radius-lg);background:var(--card-surface);cursor:pointer}
+body.appbody .bil-modes label:has(input:checked){border-color:var(--ink)}
+body.appbody .bil-modes input{grid-row:span 2;width:20px;height:20px;min-height:0;margin:0;accent-color:var(--ink)}
+.bil-modes small{color:var(--muted);font-size:12px}

@@ -22,7 +22,10 @@ import { syncGoogleAvatar } from './core/avatar.js';
 import { $, esc } from './core/dom.js';
 import { registerScreens } from './core/router.js';
 import { renderNotifications } from './features/notifications/notifications.js';
-import { membershipStatus, onAuthChange } from './core/session/data.js';
+import { membershipStatus, onAuthChange, signOut } from './core/session/data.js';
+import { appStatus, isSuperAdmin } from './core/billing/data.js';
+import { startBillingWatch } from './ui/billing-watch.js'; // trae también ui/billing.css
+import { showLockScreen } from './ui/lock-screen.js';
 import { appModules, themePolicy, userModules } from './core/settings/data.js';
 import { profileById } from './core/profile/data.js';
 
@@ -30,22 +33,39 @@ import { profileById } from './core/profile/data.js';
 registerScreens({ profile: renderProfile, notifications: renderNotifications, membership: renderMembership });
 
 /* ---------------- Shell con pestañas ---------------- */
+let stopWatch = () => {};
+const goAdmin = (hash) => { location.href = `/admin.html#${hash}`; };
 async function boot(user) {
   const stopLoading=showDelayedLoading(view);
   try {
-  const [{ data: profile }, { data: membership }, { data: moduleRows }, { data: globalRows }, { data: appearance }] = await Promise.all([
+  const [{ data: profile }, { data: membership }, { data: moduleRows }, { data: globalRows }, { data: appearance }, status, isSuper] = await Promise.all([
     profileById(user.id),
     membershipStatus(user.id),
     userModules(user.id),
     appModules(),
     themePolicy(),
+    appStatus(),
+    isSuperAdmin(),
   ]);
+  // Alquiler de la app: cortada = no se entra; en pausa = se ve pero no se anota. El dueño nunca queda fuera.
+  const mode = isSuper ? 'open' : status?.mode || 'open';
+  const manager = Boolean(status?.today) && !isSuper;
+  const watch = () => { stopWatch(); stopWatch = startBillingWatch({ userId: user.id, status, manager, isSuper, anchor: view, goTo: goAdmin }); };
+  if (mode === 'blocked') {
+    setCtx(null);
+    $('#tabs').hidden = true;
+    stopLoading();
+    showLockScreen(view, { manager, onPay: () => goAdmin('pagos/app'), onSignOut: () => signOut() });
+    watch();
+    return;
+  }
   const globals = Object.fromEntries(['running','cycling','swimming','plyo','training'].map(key => [key, true]));
   (globalRows || []).forEach(row => { globals[row.module_key] = row.enabled; });
   const members = Object.fromEntries((moduleRows || []).map(row => [row.module_key, row.enabled]));
   const modules = Object.fromEntries(Object.keys(globals).map(key => [key, globals[key] && members[key] !== false]));
   await syncGoogleAvatar(user, profile);
-  setCtx({ user, profile, isAdmin: ['admin', 'socio'].includes(profile?.role), canRegister: ['admin', 'socio'].includes(profile?.role) || membership?.status === 'approved' || (!!profile?.access_override && (!profile?.access_until || profile.access_until >= new Date().toISOString().slice(0, 10))), modules, themePolicy: appearance?.theme_policy || 'choice' });
+  const paused = mode === 'paused';
+  setCtx({ user, profile, isSuper, paused, isAdmin: ['admin', 'socio'].includes(profile?.role), canRegister: !paused && (['admin', 'socio'].includes(profile?.role) || membership?.status === 'approved' || (!!profile?.access_override && (!profile?.access_until || profile.access_until >= new Date().toISOString().slice(0, 10)))), modules, themePolicy: appearance?.theme_policy || 'choice' });
   applyTheme();
   if (!hasMemberIdentity(profile)) {
     $('#tabs').hidden = true;
@@ -57,6 +77,7 @@ async function boot(user) {
   renderTabs();
   stopLoading();
   route();
+  watch();
   } catch (error) {
     stopLoading();
     view.innerHTML=`<p class="msg">No se pudo cargar la app: ${esc(error.message)}</p>`;
@@ -130,7 +151,7 @@ initDropdowns();
 
 let booted = null;
 onAuthChange((_ev, session) => {
-  if (!session) { booted = null; setCtx(null); showLogin(view); return; }
+  if (!session) { booted = null; stopWatch(); setCtx(null); showLogin(view); return; }
   if (booted !== session.user.id) { booted = session.user.id; boot(session.user); }  // evita recargar en cada refresh de token
 });
 onAuthChange((event, session) => {

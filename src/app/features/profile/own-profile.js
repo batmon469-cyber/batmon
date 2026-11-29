@@ -137,5 +137,9 @@ function renderProfileSettings(v) {
   const dataButton=document.createElement('button');dataButton.type='button';dataButton.id='settings-my-data';dataButton.className='btn ghost settings-my-data';dataButton.textContent='Mis datos';
   $('h1',v).insertAdjacentElement('afterend',dataButton);
   dataButton.onclick=()=>renderMyData(v);
+  if(ctx.isSuper){ // solo el dueño de la app
+    const owner=document.createElement('a');owner.className='btn settings-my-data';owner.href='/admin.html#superadmin';owner.textContent='Súper Admin';
+    dataButton.insertAdjacentElement('afterend',owner);
+  }
   $('#settings-logout',v).onclick=async()=>{if(window.confirm('¿Seguro que quieres cerrar sesión?')) await signOut();};
 }

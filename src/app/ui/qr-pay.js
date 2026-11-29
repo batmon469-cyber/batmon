@@ -15,7 +15,7 @@ export const qrExpired = (row) => Boolean(row?.expires_on && row.expires_on < to
 export const qrDate = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('es-BO', { day: 'numeric', month: 'long', year: 'numeric' });
 
 /** Marco con la animación encima; `anim` vacío = QR quieto. */
-export const qrFrame = (src, anim = '') => `<div class="qr-fx" data-fx="${anim}"><div class="qr-fx__box"><img class="qr-fx__img" src="${src}" alt="QR para pagar la membresía"><div class="qr-fx__tiles" aria-hidden="true">${'<i></i>'.repeat(36)}</div><span class="qr-fx__line" aria-hidden="true"></span></div><span class="qr-fx__corners" aria-hidden="true"><i></i><i></i><i></i><i></i></span></div>`;
+export const qrFrame = (src, anim = '') => `<div class="qr-fx" data-fx="${anim}"><div class="qr-fx__box"><img class="qr-fx__img" src="${src}" alt="Código QR para pagar"><div class="qr-fx__tiles" aria-hidden="true">${'<i></i>'.repeat(36)}</div><span class="qr-fx__line" aria-hidden="true"></span></div><span class="qr-fx__corners" aria-hidden="true"><i></i><i></i><i></i><i></i></span></div>`;
 
 /** Pone el QR vigente dentro de `box` (vista del cliente). */
 export async function mountPaymentQr(box) {

@@ -4,6 +4,7 @@ import { createFluidCursor } from './fluid-cursor.js';
 import { mountTransiciones } from './transiciones.js';
 import { mountScrollGuia } from './scroll-guia.js';
 import { mountScrollAviso } from './scroll-aviso.js';
+import { checkCorte } from './pausa-landing.js';
 
 // The cursor keeps fixed brand settings; only its width adapts to the viewport.
 const canvas = document.getElementById("fluid");
@@ -62,6 +63,7 @@ function onScroll() {
 }
 mountTransiciones();
 mountScrollAviso(mountScrollGuia());
+void checkCorte();
 window.addEventListener("scroll", onScroll, { passive: true });
 window.addEventListener("resize", onScroll);
 onScroll();

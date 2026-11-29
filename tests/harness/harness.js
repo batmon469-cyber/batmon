@@ -4,9 +4,14 @@
 //   antes:   await snapshot('antes')
 //   después: await compare('antes')
 import { supabase } from '/src/supabase.js';
-import { fixtures, session, user } from './fixtures.js';
+import { fixtures, rpcs, session, user } from './fixtures.js';
 
 const admin = location.search.includes('admin');
+// Alquiler de la app: ?club entra como administrador sin ser el dueño; ?dias=-3 mueve el vencimiento; ?modo=paused|blocked.
+const params = new URLSearchParams(location.search);
+if (params.has('club')) rpcs.is_super_admin = false;
+if (params.has('dias')) rpcs.app_status.paid_until = new Date(Date.parse(rpcs.app_status.today) + Number(params.get('dias')) * 86400000).toISOString().slice(0, 10);
+if (params.has('modo')) rpcs.app_status.mode = rpcs.app_status.manual = params.get('modo');
 // Cada consulta que la pantalla ejecuta queda anotada: así se comprueba que mover código no cambió lo que se pide.
 let log = [];
 const text = (v) => JSON.stringify(v, (_, x) => (x instanceof Blob ? 'blob' : typeof x === 'function' ? 'fn' : x));
@@ -20,7 +25,7 @@ const query = (data, trace) => {
   return proxy;
 };
 supabase.from = (table) => query(fixtures[table] || [], `from(${table})`);
-supabase.rpc = (name, args) => query(name === 'admin_member_overview' ? fixtures.profiles.map((p) => ({ ...p, total_km: 10, plyo_sessions: 2, membership: 'approved' })) : [], `rpc(${name},${text(args)})`);
+supabase.rpc = (name, args) => query(name in rpcs ? rpcs[name] : name === 'admin_member_overview' ? fixtures.profiles.map((p) => ({ ...p, total_km: 10, plyo_sessions: 2, membership: 'approved' })) : [], `rpc(${name},${text(args)})`);
 Object.defineProperty(supabase, 'storage', { value: { from: (bucket) => query(null, `storage(${bucket})`) }, configurable: true });
 Object.defineProperty(supabase, 'functions', { value: query(null, 'functions'), configurable: true });
 supabase.auth.getSession = async () => ({ data: { session }, error: null });
@@ -81,9 +86,9 @@ function photo() {
 const CLUB = '#club-page-activity';
 const APP = [['inicio'], ['club', CLUB], ['club', '#club-page-events'], ['club', '#club-page-challenges'], ['club', '#club-page-members'], ['club', CLUB, '[data-share-open]'],
   ['training'], ['running'], ['plyo'], ['swimming'], ['swimming', '#other-manual-tab'], ['cycling'], ['gym'], ['perfil'], ['perfil', '.profile-media-tabs button:nth-child(3), .pf-tabs button:nth-child(3)'],
-  ['membresia'], ['membresia', '[data-payment="qr"]'], ['membresia', '[data-payment="card"]'], ['membresia', '[data-payment="cash"]'],
+  ['membresia'], ['membresia', '[data-payment="qr"]'], ['membresia', '[data-payment="cash"]'],
   ['notificaciones'], ['evento/e1'], ['reto/c1'], ['perfil/u2']];
-const ADMIN = [['pagos'], ['pagos', '[data-qr-edit]'], ['pagos', '.pay-card button:text(Editar)'], ['clientes'], ['clientes', '.cl-acc button'], ['socios'], ['modulos'], ['ejercicios'], ['ejercicios', 'text=Agregar ejercicio'], ['ejercicios', 'text=Agregar en masa'], ['eventos'], ['eventos', 'text=Nuevo evento'], ['retos'], ['retos', 'text=Nuevo reto']];
+const ADMIN = [['pagos'], ['pagos', '[data-qr-edit]'], ['pagos', '.pay-card button:text(Editar)'], ['clientes'], ['clientes', '.cl-acc button'], ['socios'], ['modulos'], ['ejercicios'], ['ejercicios', 'text=Agregar ejercicio'], ['ejercicios', 'text=Agregar en masa'], ['eventos'], ['eventos', 'text=Nuevo evento'], ['retos'], ['retos', 'text=Nuevo reto'], ['pagos/app'], ['pagos/app', '[data-payment="qr"]'], ['pagos/app', '[data-payment="cash"]'], ['superadmin'], ['superadmin/cobros'], ['superadmin/qr'], ['superadmin/qr', '[data-add]'], ['superadmin/planes'], ['superadmin/planes', '[data-add]'], ['superadmin/control']];
 
 function find(selector) {
   const byText = selector.match(/^(?:(.*) )?(?:button)?:?text[=(]([^)]*)\)?$/);

@@ -22,6 +22,10 @@
   --danger:#a3162e;
   --danger-strong:#7d1226;
 
+  /* Amarillo de «se acerca la fecha» (siempre con texto oscuro) */
+  --warn:#f2c230;
+  --warn-ink:#141000;
+
   /* Cards */
   --card-pad:16px;      /* aire interior */
   --card-gap:12px;      /* separación entre cards */

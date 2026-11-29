@@ -1,7 +1,11 @@
 // Administración → Pagos.
 import { closeButton, notify, confirmDialog } from '../../core/common.js';
 import { fold, modal } from '../shared.js';
-import { me } from '../state.js';
+import { me, billing } from '../state.js';
+import { can } from '../shared.js';
+import { appPago } from './app-pago.js';
+import { openProof } from '../proof.js';
+import '../../ui/billing.css';
 import { mountQrAdmin } from '../qr-admin.js';
 import { esc, $ } from '../../core/dom.js';
 import { deleteMembership, listMemberships, listProfileNames, setMembershipStatus, signedReceipt, updateMembership } from '../data.js';
@@ -13,12 +17,6 @@ const PAY_METHOD = { qr: 'QR', cash: 'Efectivo' };
 
 const monthLabel = (period) => { const [y, mo] = String(period).slice(0, 7).split('-'); return `${['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'][+mo - 1] || mo} ${y}`; };
 
-function openProof(url) {
-  const overlay = document.createElement('div'); overlay.className = 'proof-v2';
-  overlay.innerHTML = `<div class="proof-v2__bar">${closeButton()}<a class="btn sm ghost" href="${url}" target="_blank" rel="noopener">Abrir en pestaña</a></div><div class="proof-v2__stage"><img src="${url}" alt="Comprobante de pago"></div>`;
-  overlay.onclick = (e) => { if (e.target === overlay || e.target.classList.contains('proof-v2__stage') || e.target.closest('[data-close]')) overlay.remove(); };
-  document.body.append(overlay);
-}
 /* Tarjeta de pago: sirve para la pestaña Pagos y para la ficha del cliente. */
 export function payCard(x, { who = '', url = '' } = {}) {
   const proof = url ? `<button class="btn sm ghost" data-proof="${x.id}">Ver comprobante</button>` : `<span class="muted">${x.payment_method === 'cash' ? 'Pago en efectivo (sin comprobante)' : 'Sin comprobante'}</span>`;
@@ -65,7 +63,15 @@ export async function signedProofs(mems) {
   return urls;
 }
 
+/* Membresías de los clientes | Pago de la app (el alquiler). */
+const sections = (onApp) => (billing.status ? `<nav class="bil-seg" aria-label="Tipo de pagos"><a href="#pagos" ${onApp ? '' : 'aria-current="page"'}>Membresías</a><a href="#pagos/app" ${onApp ? 'aria-current="page"' : ''}>Pago de la app</a></nav>` : '');
+
 export async function pagos() {
+  if (location.hash === '#pagos/app' && billing.status && can('pagos')) {
+    $('#body').innerHTML = `${sections(true)}<div id="app-pago"></div>`;
+    await appPago($('#app-pago'));
+    return;
+  }
   const [{ data: mems = [] }, { data: profs = [] }] = await Promise.all([
     listMemberships(),
     listProfileNames(),
@@ -77,7 +83,7 @@ export async function pagos() {
   const months = [...new Set(rest.map((m) => m.period.slice(0, 7)))].sort().reverse();
   const count = (st) => rest.filter((m) => m.status === st).length;
 
-  $('#body').innerHTML = `
+  $('#body').innerHTML = `${sections(false)}
     <div id="qr-admin"></div>
     <h2>Por revisar (${pending.length})</h2><p class="muted">Pagos que los clientes enviaron y aún no aprobaste.</p>
     <div class="admin-cards">${pending.length ? pending.map((m) => payCard(m, { who: name[m.user_id] || '?', url: urls[m.id] })).join('') : '<p class="card muted">No hay pagos por revisar.</p>'}</div>
