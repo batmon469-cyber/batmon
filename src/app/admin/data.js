@@ -46,6 +46,7 @@ export const deleteWorkout = (id) => supabase.from('workouts').delete().eq('id',
 export const saveUserModule = (userId, moduleKey, enabled, adminId) => supabase.from('profile_modules').upsert({ user_id: userId, module_key: moduleKey, enabled: enabled, updated_by: adminId, updated_at: new Date().toISOString() }, { onConflict: 'user_id,module_key' });
 export const listUserFiles = (userId, bucket) => supabase.storage.from(bucket).list(userId, { limit: 1000 });
 export const removeFiles = (bucket, paths) => supabase.storage.from(bucket).remove(paths);
+export const resetPassword = (userId, password) => supabase.functions.invoke('account-recovery', { body: { action: 'reset', user_id: userId, new_password: password } });
 export const deleteUser = (userId) => supabase.rpc('admin_delete_user', { target: userId });
 export const listChallenges = () => supabase.from('club_challenges').select('*').order('starts_on', { ascending: false });
 export const updateChallenge = (payload, id) => supabase.from('club_challenges').update(payload).eq('id', id);

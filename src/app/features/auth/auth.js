@@ -2,7 +2,7 @@ import { backContent } from '../../ui/back-button.js';
 import { $ } from '../../core/dom.js';
 import { signOut, updateUser } from '../../core/session/data.js';
 import { updateMyAccount, usernameAvailable } from '../../core/profile/data.js';
-import { logInWithEmail, logInWithGoogle, logInWithUsername, recoverAccount, setSession, signUpWithUsername } from './data.js';
+import { logInWithEmail, logInWithGoogle, logInWithUsername, setSession, signUpWithUsername } from './data.js';
 
 const userPattern = '^[a-zA-Z0-9_.-]{3,24}$';
 
@@ -49,7 +49,7 @@ export function showLogin(view, signup = false) {
       ${signup ? inputField('nm', 'Nombre completo', 'text', 'autocomplete="name" maxlength="100" required') : ''}
       ${signup ? inputField('username', 'Usuario', 'text', `autocomplete="username" autocapitalize="none" minlength="3" maxlength="24" pattern="${userPattern}" required`) : inputField('username', 'Usuario o correo electrónico', 'text', 'autocomplete="username" autocapitalize="none" required')}
       ${signup ? inputField('carnet', 'Número de carnet', 'text', 'autocomplete="off" maxlength="32" required') : ''}
-      ${signup ? `${inputField('phone', 'Número de teléfono (8 dígitos)', 'tel', 'autocomplete="tel-national" inputmode="numeric" maxlength="8" pattern="[0-9]{8}" required')}<small class="auth-hint">Lo usaremos para recuperar tu contraseña. No enviaremos SMS.</small>` : ''}
+      ${signup ? `${inputField('phone', 'Número de teléfono (8 dígitos)', 'tel', 'autocomplete="tel-national" inputmode="numeric" maxlength="8" pattern="[0-9]{8}" required')}<small class="auth-hint">Para que el club pueda contactarte. No enviamos SMS.</small>` : ''}
       ${signup ? inputField('em', 'Correo electrónico (opcional)', 'email', 'autocomplete="email"') : ''}
       ${inputField('pw', 'Contraseña', 'password', `minlength="8" autocomplete="${signup ? 'new-password' : 'current-password'}" required`)}
       <button class="auth-submit" type="submit">${signup ? 'Crear cuenta' : 'Entrar'}</button><p class="auth-msg" id="lm" aria-live="polite"></p>
@@ -138,29 +138,8 @@ export function showLogin(view, signup = false) {
 }
 
 function showRecovery(view) {
-  view.innerHTML = `<section class="auth-layout"><button class="auth-back animated-back" id="recovery-login" type="button">${backMarkup('Volver al inicio de sesión')}</button><h1>Recuperar<br>contraseña</h1><p class="muted">Escribe tu usuario y el número de 8 dígitos registrado y elige una contraseña nueva.</p><form id="recovery-form" class="auth-card auth-theme-${themeName()}"><p class="auth-title">Verifica tu número</p>${inputField('recovery-username', 'Usuario', 'text', 'autocomplete="username" autocapitalize="none" required')}${inputField('recovery-phone', 'Número de teléfono (8 dígitos)', 'tel', 'autocomplete="tel-national" inputmode="numeric" maxlength="8" pattern="[0-9]{8}" required')}${inputField('new-password', 'Nueva contraseña', 'password', 'autocomplete="new-password" minlength="8" required')}${inputField('confirm-password', 'Repite la contraseña', 'password', 'autocomplete="new-password" minlength="8" required')}<small class="auth-hint">No enviaremos mensajes ni códigos. Si tu cuenta admin se creó con Google, entra con Google y configura una contraseña en Perfil → Configuración.</small><p class="auth-msg" id="recovery-msg" aria-live="polite"></p><button class="auth-submit" type="submit">Cambiar contraseña</button></form></section>`;
+  view.innerHTML = `<section class="auth-layout"><button class="auth-back animated-back" id="recovery-login" type="button">${backMarkup('Volver al inicio de sesión')}</button><h1>Recuperar<br>contraseña</h1><section class="auth-card auth-theme-${themeName()}"><p class="auth-title">Pídela al administrador</p><p class="muted">El administrador del club puede ponerte una contraseña nueva. Escríbele y dile tu usuario.</p><small class="auth-hint">Si te registraste con Google, entra con Google y cambia tu contraseña en Perfil → Configuración.</small></section></section>`;
   $('#recovery-login', view).onclick = () => showLogin(view);
-  $('#recovery-form', view).onsubmit = async (event) => {
-    event.preventDefault();
-    const button = $('.auth-submit', view);
-    const message = $('#recovery-msg', view);
-    const phone = $('#recovery-phone', view).value.replace(/\D/g, '');
-    const username = $('#recovery-username', view).value.trim().toLowerCase();
-    const password = $('#new-password', view).value;
-    if (!/^\d{8}$/.test(phone)) { message.textContent = 'El número debe tener exactamente 8 dígitos.'; return; }
-    if (password !== $('#confirm-password', view).value) { message.textContent = 'Las contraseñas no coinciden.'; return; }
-    button.disabled = true;
-    const { data, error } = await recoverAccount(username, phone, password);
-    if (error || !data?.ok) {
-      message.textContent = error
-        ? await edgeFunctionError(error, 'No se pudo cambiar la contraseña. Revisa el número e inténtalo de nuevo.')
-        : data?.error || 'No se pudo cambiar la contraseña. Revisa el número e inténtalo de nuevo.';
-      button.disabled = false;
-      return;
-    }
-    view.innerHTML = `<section class="auth-layout"><h1>Cuenta<br>recuperada</h1><section class="auth-card auth-theme-${themeName()}"><p class="auth-title">Contraseña actualizada</p><p class="muted">Ya puedes iniciar sesión con tu usuario y contraseña.</p><button class="auth-submit animated-back" id="recovery-done" type="button">${backMarkup('Volver al inicio')}</button></section></section>`;
-    $('#recovery-done', view).onclick = () => showLogin(view);
-  };
 }
 
 export function hasMemberIdentity(profile) {
@@ -177,7 +156,7 @@ export function showProfileSetup(view, user, profile = {}, onDone = () => {}) {
     ${inputField('su-user', 'Usuario', 'text', `autocomplete="username" autocapitalize="none" minlength="3" maxlength="24" pattern="${userPattern}" value="${v(profile.username)}" required`)}
     ${inputField('su-carnet', 'Número de carnet', 'text', `autocomplete="off" maxlength="32" value="${v(profile.carnet_number)}" required`)}
     ${inputField('su-phone', 'Número de teléfono (8 dígitos)', 'tel', `autocomplete="tel-national" inputmode="numeric" maxlength="8" pattern="[0-9]{8}" value="${v(profile.recovery_phone)}" required`)}
-    <small class="auth-hint">Solo sirve para recuperar tu contraseña. No enviamos SMS.</small>
+    <small class="auth-hint">Para que el club pueda contactarte. No enviamos SMS.</small>
     ${inputField('su-mail', 'Correo de contacto (opcional)', 'email', `autocomplete="email" value="${v(profile.contact_email)}"`)}
     ${inputField('su-pass', 'Crea una contraseña', 'password', 'minlength="8" autocomplete="new-password" required')}
     <small class="auth-hint">Con tu usuario y esta contraseña podrás entrar sin Google.</small>

@@ -32,50 +32,51 @@ function adminClient() {
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 
+// Solo un administrador pone contraseñas nuevas. No hay recuperación pública: quien llama debe traer su sesión.
 Deno.serve(async (request) => {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (request.method !== 'POST') return json({ error: 'Método no permitido.' }, 405);
 
   try {
     const payload = await request.json();
-    const action = payload?.action;
-    const username = typeof payload?.username === 'string' ? payload.username.trim().toLowerCase() : '';
-    const phone = typeof payload?.phone === 'string' ? payload.phone.replace(/\D/g, '') : '';
+    if (payload?.action !== 'reset') return json({ error: 'Pide al administrador del club que te ponga una contraseña nueva.' }, 400);
+    const target = typeof payload?.user_id === 'string' ? payload.user_id : '';
     const password = typeof payload?.new_password === 'string' ? payload.new_password : '';
-    if (action !== 'change') return json({ error: 'Acción no válida.' }, 400);
-    if (!/^\d{8}$/.test(phone)) return json({ error: 'El número debe tener exactamente 8 dígitos.' }, 400);
+    if (!target) return json({ error: 'Falta la cuenta.' }, 400);
     if (password.length < 8 || password.length > 128) return json({ error: 'La contraseña debe tener al menos 8 caracteres.' }, 400);
 
     const admin = adminClient();
-    // Máximo 5 intentos por usuario en una hora, para que no se pueda adivinar el número (tabla de la migración 0037).
-    const since = new Date(Date.now() - 3600000).toISOString();
-    const { count, error: countError } = await admin.from('recovery_attempts').select('id', { count: 'exact', head: true }).eq('username', username.slice(0, 64)).gte('at', since);
-    if (countError) console.error('Sin límite de intentos (¿falta la migración 0037?):', countError.message);
-    else if ((count || 0) >= 5) return json({ error: 'Demasiados intentos. Prueba dentro de una hora o avisa al administrador.' }, 429);
-    else await admin.from('recovery_attempts').insert({ username: username.slice(0, 64) });
-    const { data: profile, error: lookupError } = await admin
-      .from('profiles')
-      .select('id, role')
-      .eq('username', username)
-      .eq('recovery_phone', phone)
-      .maybeSingle();
-    if (lookupError) {
-      console.error('No se pudo buscar número de recuperación:', lookupError.message);
-      return json({ error: 'No se pudo verificar el número. Inténtalo de nuevo.' }, 503);
-    }
-    if (!profile) return json({ error: 'El usuario y el número no coinciden con una cuenta registrada.' }, 404);
-    // Para proteger el perfil administrativo, exige el proveedor con el que se creó.
-    const { data: owner } = await admin.from('app_owner').select('user_id').eq('user_id', profile.id).maybeSingle();
-    if (profile.role !== 'member' || owner) return json({ error: 'Las cuentas del equipo no se recuperan así. Entra con Google o pide ayuda al administrador.' }, 403);
+    const token = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+    const { data: auth, error: authError } = await admin.auth.getUser(token);
+    const callerId = auth?.user?.id;
+    if (authError || !callerId) return json({ error: 'Vuelve a iniciar sesión.' }, 401);
 
-    const { error: updateError } = await admin.auth.admin.updateUserById(profile.id, { password });
+    const [caller, callerOwner, profile, targetOwner] = await Promise.all([
+      admin.from('profiles').select('role').eq('id', callerId).maybeSingle(),
+      admin.from('app_owner').select('user_id').eq('user_id', callerId).maybeSingle(),
+      admin.from('profiles').select('id, role').eq('id', target).maybeSingle(),
+      admin.from('app_owner').select('user_id').eq('user_id', target).maybeSingle(),
+    ]);
+    const failed = [caller, callerOwner, profile, targetOwner].find((result) => result.error);
+    if (failed) {
+      console.error('No se pudieron verificar los permisos:', failed.error?.message);
+      return json({ error: 'No se pudo verificar tu permiso. Inténtalo de nuevo.' }, 503);
+    }
+    const isOwner = Boolean(callerOwner.data);
+    if (!isOwner && caller.data?.role !== 'admin') return json({ error: 'Solo el administrador puede cambiar contraseñas.' }, 403);
+    if (!profile.data) return json({ error: 'La cuenta no existe.' }, 404);
+    // La propia se cambia desde el perfil; la de la cuenta dueña y la de otro administrador solo las toca la dueña.
+    if (target === callerId) return json({ error: 'Cambia tu contraseña desde tu Perfil → Configuración.' }, 403);
+    if (!isOwner && (targetOwner.data || profile.data.role === 'admin')) return json({ error: 'No puedes cambiar la contraseña de esta cuenta.' }, 403);
+
+    const { error: updateError } = await admin.auth.admin.updateUserById(target, { password });
     if (updateError) {
       console.error('No se pudo actualizar la contraseña:', updateError.message);
       return json({ error: 'No se pudo cambiar la contraseña. Inténtalo de nuevo.' }, 503);
     }
-    return json({ ok: true, message: 'Contraseña actualizada. Ya puedes iniciar sesión.' });
+    return json({ ok: true });
   } catch (error) {
-    console.error('Error en recuperación de cuenta:', error instanceof Error ? error.message : 'error desconocido');
+    console.error('Error al restablecer contraseña:', error instanceof Error ? error.message : 'error desconocido');
     return json({ error: 'No se pudo procesar la solicitud. Inténtalo de nuevo.' }, 503);
   }
 });

@@ -5,6 +5,7 @@ import { signedProofs, payCard, bindPayCards } from './pagos.js';
 import { me } from '../state.js';
 import { esc, $ } from '../../core/dom.js';
 import { deleteActivity, deleteUser, deleteWorkout, listUserFiles, memberOverview, removeFiles, saveUserModule, setAccess, setRole as dbSetRole, setStaffPermissions, userActivities, userMemberships, userWorkouts } from '../data.js';
+import { openPasswordReset } from '../password-reset.js';
 import { appModules, userModules } from '../../core/settings/data.js';
 
 /* ------------------------- Clientes, socios y fichas ------------------------- */
@@ -46,13 +47,14 @@ export async function socios() {
   const staff = data.filter((u) => u.role !== 'member');
   $('#body').innerHTML = `
     <div class="admin-cards">${staff.map((u) => `<article class="card admin-item" data-uid="${u.id}"><b>${esc(u.full_name)}</b><span>${esc(u.email)} · <span class="pill ${u.role === 'admin' ? 'approved' : 'pending'}">${ROLE_LABEL[u.role]}</span></span>
-      ${u.role === 'admin' ? '<span class="muted">Administrador: acceso total.</span>' : `<div class="adm-perms">${PERMS.map(([k, t]) => sw(`data-perm="${k}"`, u.staff_permissions?.[k] === true, t)).join('')}</div><button class="btn sm ghost" data-demote="${u.id}">Bajar a cliente</button>`}</article>`).join('') || '<p class="card muted">Aún no hay socios.</p>'}</div>`;
+      ${u.role === 'admin' ? '<span class="muted">Administrador: acceso total.</span>' : `<div class="adm-perms">${PERMS.map(([k, t]) => sw(`data-perm="${k}"`, u.staff_permissions?.[k] === true, t)).join('')}</div><button class="btn sm ghost" data-pass="${u.id}">Nueva contraseña</button><button class="btn sm ghost" data-demote="${u.id}">Bajar a cliente</button>`}</article>`).join('') || '<p class="card muted">Aún no hay socios.</p>'}</div>`;
   $('#body').querySelectorAll('[data-perm]').forEach((input) => (input.onchange = async () => {
     const card = input.closest('[data-uid]'), perms = {};
     card.querySelectorAll('[data-perm]').forEach((i) => { perms[i.dataset.perm] = i.checked; });
     const { error: er } = await setStaffPermissions(card.dataset.uid, perms);
     if (er) { input.checked = !input.checked; notify(er.message); } else notify('Permisos actualizados.', 'success');
   }));
+  $('#body').querySelectorAll('[data-pass]').forEach((b) => (b.onclick = () => openPasswordReset(staff.find((u) => u.id === b.dataset.pass))));
   $('#body').querySelectorAll('[data-demote]').forEach((b) => (b.onclick = async () => {
     if (!(await confirmDialog('¿Bajar a este socio a cliente? Perderá sus permisos del panel.', 'Bajar a cliente'))) return;
     const { error: er } = await dbSetRole(b.dataset.demote, 'member');
@@ -84,7 +86,7 @@ async function detalle(u) {
     ${acc(`Actividades (${acts.length})`, 'Running, ciclismo y natación', `<div class="admin-cards">${acts.length ? acts.map((a) => fold(`${a.performed_on} · ${DISC[a.discipline]}${a.run_type ? ' · ' + RUN_TYPE[a.run_type] : ''}`, `${fmt(a.distance_km)} km · ${fmt(a.duration_min)} min${a.discipline === 'running' ? ' · ' + paceStr(a.distance_km, a.duration_min) : ''}`, `<button class="btn sm ghost" data-da="${a.id}">Borrar actividad</button>`)).join('') : '<p class="card muted">Sin datos.</p>'}</div>`)}
     ${acc(`Pliometría (${plyoSessions.length})`, 'Sesiones registradas', `<div class="admin-cards">${plyoSessions.length ? plyoSessions.map((w) => fold(w.performed_on, `${w.workout_sets.length} series${w.duration_min ? ' · ' + fmt(w.duration_min, 0) + ' min' : ''}`, `<button class="btn sm ghost" data-dw="${w.id}">Borrar sesión</button>`)).join('') : '<p class="card muted">Sin datos.</p>'}</div>`)}
     ${acc(`Entrenamiento (${trainingSessions.length})`, 'Sesiones de gimnasio', `<div class="admin-cards">${trainingSessions.length ? trainingSessions.map((w) => fold(w.performed_on, `${w.workout_sets.length} series${w.duration_min ? ' · ' + fmt(w.duration_min, 0) + ' min' : ''}`, `<button class="btn sm ghost" data-dw="${w.id}">Borrar entrenamiento</button>`)).join('') : '<p class="card muted">Sin datos.</p>'}</div>`)}
-    ${acc('Cuenta', 'Nivel y eliminación', self ? '<p class="muted">Eres tú: no puedes cambiar tu nivel ni borrarte.</p>' : `${isOwner() && u.role === 'member' ? '<button class="btn sm" id="promote">Subir a socio</button><p class="muted">Un socio podrá usar el panel solo con los permisos que le actives en la sección Socios.</p>' : ''}${isOwner() && u.role === 'socio' ? '<button class="btn sm ghost" id="demote">Bajar a cliente</button>' : ''}${u.role === 'member' || isOwner() ? '<button class="btn sm" id="rmuser" style="background:#a00;border-color:#a00">Eliminar cuenta y sus datos</button>' : ''}`)}
+    ${acc('Cuenta', 'Nivel y eliminación', self ? '<p class="muted">Eres tú: no puedes cambiar tu nivel ni borrarte.</p>' : `${isOwner() && u.role !== 'admin' ? '<button class="btn sm" id="newpass-user">Nueva contraseña</button>' : ''}${isOwner() && u.role === 'member' ? '<button class="btn sm" id="promote">Subir a socio</button><p class="muted">Un socio podrá usar el panel solo con los permisos que le actives en la sección Socios.</p>' : ''}${isOwner() && u.role === 'socio' ? '<button class="btn sm ghost" id="demote">Bajar a cliente</button>' : ''}${u.role === 'member' || isOwner() ? '<button class="btn sm" id="rmuser" style="background:#a00;border-color:#a00">Eliminar cuenta y sus datos</button>' : ''}`)}
     </div>`);
   const refresh = () => { m.remove(); (location.hash === '#socios' ? socios : clientes)(); };
   bindPayCards(m, mems, proofUrls, () => { m.remove(); detalle(u); });
@@ -102,6 +104,7 @@ async function detalle(u) {
   const setRole = (id, next, text, ok) => { const b = $(id, m); if (b) b.onclick = async () => { if (!(await confirmDialog(text, ok))) return; const { error } = await dbSetRole(u.id, next); if (error) notify(error.message + ' ' + MIGRATION_HINT); else { notify(next === 'socio' ? 'Ahora es socio. Configura sus permisos en la sección Socios.' : 'Ahora es cliente.', 'success'); refresh(); } }; };
   setRole('#promote', 'socio', `¿Subir a ${u.full_name} de cliente a socio?`, 'Subir a socio');
   setRole('#demote', 'member', `¿Bajar a ${u.full_name} a cliente?`, 'Bajar a cliente');
+  const np = $('#newpass-user', m); if (np) np.onclick = () => openPasswordReset(u);
   const rm = $('#rmuser', m); if (rm) rm.onclick = async () => {
     if (!(await confirmDialog(`Se borrará la cuenta de ${u.full_name} y todos sus datos.`, 'Eliminar cuenta'))) return;
     const gone = [];
