@@ -5,7 +5,8 @@ import {
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 const MODEL_SPAN = 1.83;            // envergadura del modelo (unidades)
-const EMBLEM = { cx: 0.492, cy: 0.538, w: 0.787 }; // dónde está el murciélago dentro del póster (fracciones de la imagen)
+// Dónde está el murciélago impreso (fracciones de la imagen), medido sobre su silueta para que el 3D calce encima.
+const EMBLEM = { cx: 0.492, cy: 0.561, w: 0.793, tall: 1.015, tail: 0.65 };   // tall: alto relativo · tail: largo de la cola
 const LEAN = 0.92;                  // en vuelo se inclina hacia delante (rad): así el aleteo se ve en profundidad
 const rad = MathUtils.degToRad;
 const ss = (a, b, x) => { const t = MathUtils.clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -34,6 +35,7 @@ export async function mountBatFlight() {
   const gltf = await new GLTFLoader().loadAsync('/bat/murcielago.glb');
   const bat = gltf.scene; scene.add(bat);
   bat.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; if (o.material) o.material.envMapIntensity = 0.4; } });
+  const tail = bat.getObjectByName('Cola1');
   const mats = new Set();
   bat.traverse((o) => { if (o.isMesh && o.material) mats.add(o.material); });
   const mixer = new AnimationMixer(bat);
@@ -117,13 +119,14 @@ export async function mountBatFlight() {
     const land = poster ? ss(landStart, landEnd, y) : 0;
     const take = hero ? 1 - ss(0, H * 0.75, y) : 0;
     let rest = 0, perch = 0;
-    for (const [amount, el, from] of [[land, poster, 0.8], [take, hero, 0.85]]) {
+    for (const [amount, el] of [[land, poster], [take, hero]]) {
       if (!el || amount <= 0) continue;
       const r = el.getBoundingClientRect();
       const e = amount * amount * (3 - 2 * amount);
       X = mix(X, r.left + r.width * EMBLEM.cx, e); Y = mix(Y, r.top + r.height * EMBLEM.cy, e); span = mix(span, r.width * EMBLEM.w, e);
-      perch = Math.max(perch, ss(0.3, 1, amount));
-      rest = Math.max(rest, ss(from, 1, amount));
+      // la pose de reposo se completa antes de llegar, para que encima de la imagen ya tenga su forma y tamaño
+      perch = Math.max(perch, ss(0.3, 0.88, amount));
+      rest = Math.max(rest, ss(0.55, 0.9, amount));
     }
     // delante en la portada y al aterrizar; detrás del contenido en el resto
     const front = take > 0.7 || land > 0.01;
@@ -160,7 +163,7 @@ export async function mountBatFlight() {
     S.glide += ((calm && Math.sin(t * 0.95) > 0.86 ? 1 : 0) - S.glide) * follow(dt, 5);
     const wantDive = dive > 0.5 ? 1 : 0, awake = 1 - rest;
     const target = { Volar: (1 - wantDive) * (1 - S.glide * 0.85) * awake, Planear: (1 - wantDive) * S.glide * 0.85 * awake, Picada: wantDive * awake };
-    for (const n of ['Volar', 'Picada', 'Planear']) { weights[n] += (target[n] - weights[n]) * follow(dt, 7); act[n]?.setEffectiveWeight(weights[n]); }
+    for (const n of ['Volar', 'Picada', 'Planear']) { weights[n] += (target[n] - weights[n]) * follow(dt, 7 + 10 * rest); act[n]?.setEffectiveWeight(weights[n]); }
     // aletea más fuerte al acelerar o subir, con pequeñas irregularidades
     const effort = Math.min(1, Math.abs(scrollV) / 1800 + Math.max(0, climb));
     S.boost += (effort - S.boost) * follow(dt, 3);
@@ -175,7 +178,9 @@ export async function mountBatFlight() {
     if (!visible) return;                      // si no se ve, no se gasta batería dibujando
     mixer.update(dt);
     for (const m of mats) { m.opacity = alpha; m.transparent = alpha < 0.999; }
-    bat.scale.setScalar(S.span / MODEL_SPAN);
+    const size = S.span / MODEL_SPAN;
+    bat.scale.set(size, size * mix(1, EMBLEM.tall, perch), size);
+    if (tail) tail.scale.y = mix(1, EMBLEM.tail, rest);
     bat.rotation.set(S.pitch, S.yaw, -S.roll, 'YXZ');
     canvas.style.transform = `translate3d(${S.x - box / 2}px, ${S.y - box / 2}px, 0)`;
     renderer.render(scene, camera);
