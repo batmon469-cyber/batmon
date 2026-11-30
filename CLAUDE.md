@@ -146,7 +146,7 @@ Cómo se revisó: lectura del código y arnés con datos falsos (44 pantallas de
 
 La migración `0038` y las funciones `username-signup` y `username-login` se publicaron en Supabase el 30/11/2026 (respuestas de error probadas desde el panel).
 
-Pendiente: aplicar la migración `0039` en Supabase (descripción del perfil y almacén solo para fotos). Hasta entonces la descripción no se puede guardar.
+La migración `0039` (descripción del perfil y almacén solo para fotos) se aplicó en Supabase el 30/11/2026 (columna y tipos permitidos comprobados desde el panel).
 
 Por comprobar con cuentas de prueba: entrar con usuario y con correo, registrar una cuenta, borrar una actividad compartida desde el panel y eliminar una cuenta que tenga fotos (Supabase puede negarse a borrar un usuario dueño de archivos).
 

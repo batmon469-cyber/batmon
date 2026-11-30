@@ -52,7 +52,7 @@ Ya hecho: fotos reducidas antes de subir (1440 px), ejercicios también; el tel�
 
 Por decidir, de mayor a menor efecto:
 
-Los videos dejaron de subirse el 30/11/2026 (hace falta la migración 0039 para que el almacén también los rechace): vale la columna «sin videos».
+Los videos dejaron de subirse el 30/11/2026 y el almacén ya los rechaza: vale la columna «sin videos».
 
 1. Borrar los videos antiguos que ya no hagan falta.
 2. Borrar los comprobantes de pagos aprobados con más de 6 meses.
