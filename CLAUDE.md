@@ -28,7 +28,7 @@ Meta: que todo esté listo para producción y se use bien en el teléfono, sin p
 |---|---|
 | Construcción | Vite 5 (3 páginas), JavaScript sin framework (módulos ES) |
 | Datos | Supabase: Auth, Postgres con RLS, Storage, Edge Functions (`username-login`, `username-signup`, `account-recovery`) |
-| Mapas | Leaflet; capas OpenStreetMap, CARTO, OpenTopoMap, Esri; rutas `routing.openstreetmap.de`; lugares Nominatim y Photon |
+| Mapas | Leaflet; capas OpenStreetMap (la «Oscuro» es la misma oscurecida en el teléfono), OpenTopoMap, Esri; rutas `routing.openstreetmap.de`; lugares Nominatim y Photon |
 | Landing | three (3D), gsap, cursor de tinta (basado en `tahabakri/fluid-cursor`, ver `NOTICE`) |
 | Acceso | usuario o correo + contraseña, y Google |
 | Sin conexión | `public/sw.js`, `core/offline.js`, `features/running/run-outbox.js` |
@@ -168,7 +168,7 @@ Primera carga de la pantalla de acceso: de unos 705 kB a 287 kB. Portada complet
 - Una función SQL nueva que solo lea se agrega a `HARMLESS_RPC` en `core/http-cache.js`.
 - Un cambio hecho por otra persona puede tardar hasta 30 s en verse (el catálogo de ejercicios, 10 min). Recargar lo trae al momento.
 - Las carreras nuevas guardan la ruta solo en `route_segments` (`route_points` queda vacío; las antiguas no cambian).
-- **Falla pendiente:** la capa de mapa «Oscuro» (CARTO) muestra «API KEY REQUIRED» desde el 25/09/2026. Hace falta una clave gratis o cambiar de capa.
+- Corregido: la capa «Oscuro» ya no usa CARTO (pedía clave desde el 25/09/2026).
 
 ### Límites conocidos de Running
 

@@ -26,7 +26,6 @@ Qué pasa si se supera: Supabase avisa por correo, da un plazo y después restri
 | Mapa OpenStreetMap | Sin cifra fija; uso moderado, con atribución, sin descargas masivas; pueden bloquear | — |
 | Buscador Nominatim | Máximo 1 consulta por segundo; prohibido autocompletar | — |
 | Buscador Photon | Uso razonable; frenan si se abusa | — |
-| Mapa oscuro CARTO | **Pide clave desde el 25/09/2026** (gratis: 1 millón de imágenes al mes en uso comercial) | 500 USD/mes sobre eso |
 | OpenTopoMap, Esri satélite, rutas `routing.openstreetmap.de` | Sin garantía de servicio. Condiciones de Esri y de las rutas: sin verificar | — |
 | Google Fonts y acceso con Google | Sin costo para este uso | — |
 
@@ -68,5 +67,4 @@ Las fotos y rutas ya guardadas no cambian.
 - https://render.com/pricing y https://render.com/docs/free
 - https://docs.github.com/en/actions/managing-workflow-runs-and-deployments/managing-workflow-runs/disabling-and-enabling-a-workflow
 - https://operations.osmfoundation.org/policies/tiles/ y /nominatim/
-- https://docs.carto.com/faqs/carto-basemaps
 - https://photon.komoot.io/ y https://opentopomap.org/about

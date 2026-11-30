@@ -13,7 +13,8 @@ const SURFACE = { asfalto: 'Asfalto', tierra: 'Tierra', pista: 'Pista', montana:
 
 const LAYERS = [
   { id: 'street', label: 'Calle', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', max: 19, attr: '&copy; OpenStreetMap' },
-  { id: 'dark', label: 'Oscuro', url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', max: 19, attr: '&copy; OpenStreetMap &copy; CARTO' },
+  // El mapa oscuro es el de calles oscurecido en el teléfono (mt-layer-dark): no necesita clave ni otro servicio.
+  { id: 'dark', label: 'Oscuro', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', max: 19, attr: '&copy; OpenStreetMap', cls: 'mt-layer-dark' },
   { id: 'terrain', label: 'Relieve', url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', max: 17, attr: '&copy; OpenStreetMap, SRTM | OpenTopoMap' },
   { id: 'sat', label: 'Satélite', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', max: 19, attr: 'Imágenes &copy; Esri' },
 ];
