@@ -13,7 +13,7 @@ export function shareSectionMarkup({ titlePlaceholder = 'Mi actividad' } = {}) {
       <label>Título<input data-share-title maxlength="100" placeholder="${esc(titlePlaceholder)}"></label>
       <label>Descripción<textarea data-share-desc rows="3" maxlength="1000" placeholder="¿Cómo te ha ido? Comparte más detalles sobre tu actividad."></textarea></label>
       <label>Lugar<input data-share-place maxlength="120" placeholder="Ej. Sucre, Chuquisaca"></label>
-      <label>Añadir fotos · hasta 3<input type="file" data-share-photos accept="image/jpeg,image/png,image/webp" multiple></label>
+      <label>Subir foto<input type="file" data-share-photos accept="image/jpeg,image/png,image/webp"></label>
       <label>¿Cómo autoevalúas esta actividad?<select data-share-effort><option value="">Elegir</option>${EFFORT.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('')}</select></label>
       <label>¿Quién puede verlo?<select data-share-vis><option value="friends">Mis amigos</option><option value="close">Solo mejores amigos</option></select></label>
       
@@ -28,7 +28,7 @@ export function bindShareSection(root, { route = [], onPlace } = {}) {
   let guessed = false;
   const host = (sel) => root.querySelector(sel);
   const hide = (sel, on) => { const el = box.querySelector(sel)?.closest('label'); if (el) el.hidden = on; };
-  hide('[data-share-effort]', !!host('[name=rpe]')); hide('[data-share-photos]', !!host('[name=photos]'));
+  hide('[data-share-effort]', !!host('[name=rpe]')); hide('[data-share-photos]', !!host('[name=photos],[name=sess_media]')); // la foto se pide una sola vez
   toggle.onchange = () => {
     fields.hidden = !toggle.checked;
     if (toggle.checked) { // lo que ya escribiste arriba se trae solo (puedes editarlo)
@@ -47,14 +47,14 @@ export function readShare(root, fallbackTitle) {
   const box = root.querySelector('[data-share]');
   if (!box || !box.querySelector('[data-share-on]').checked) return null;
   const effort = Number(box.querySelector('[data-share-effort]').value) || Number(root.querySelector('[name=rpe]')?.value) || null;
-  const own = Array.from(box.querySelector('[data-share-photos]').files || []), hostFiles = Array.from(root.querySelector('[name=photos]')?.files || []).filter((f) => f.type.startsWith('image/'));
+  const own = Array.from(box.querySelector('[data-share-photos]').files || []), hostFiles = Array.from(root.querySelector('[name=photos],[name=sess_media]')?.files || []).filter((f) => f.type.startsWith('image/'));
   return {
     title: box.querySelector('[data-share-title]').value.trim() || root.querySelector('[name=activity_name]')?.value.trim() || fallbackTitle,
     description: box.querySelector('[data-share-desc]').value.trim() || root.querySelector('[name=notes]')?.value.trim() || '',
     place: box.querySelector('[data-share-place]').value.trim(),
     effort,
     visibility: box.querySelector('[data-share-vis]').value === 'close' ? 'close' : 'friends',
-    files: (own.length ? own : hostFiles).slice(0, 3),
+    files: (own.length ? own : hostFiles).slice(0, 1),
   };
 }
 
@@ -79,7 +79,6 @@ export function compactRoute(route) {
 
 async function uploadSharePhotos(userId, files) {
   if (!files.length) return [];
-  if (files.length > 3) throw new Error('Puedes subir hasta 3 fotos.');
   const out = [];
   for (const [i, file] of files.entries()) {
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) throw new Error('Usa imágenes JPG, PNG o WebP.');
@@ -93,11 +92,14 @@ async function uploadSharePhotos(userId, files) {
   return out;
 }
 
+/** Comparte con la foto que la actividad ya tiene guardada, sin subir otra copia. */
+export const reusePhoto = (share, paths) => (share && paths?.length ? { ...share, files: [], paths: paths.slice(0, 1) } : share);
+
 /** Publica la actividad ya guardada. Devuelve { error } sin lanzar nunca: la actividad privada no debe perderse. */
 export async function publishShare(userId, { kind, sourceId, performedOn, stats, route = [], share }) {
-  let photos = [];
-  try { photos = await uploadSharePhotos(userId, share.files); } catch (e) { return { error: e }; }
+  let photos = share.paths || [];
+  try { if (!share.paths) photos = await uploadSharePhotos(userId, share.files); } catch (e) { return { error: e }; }
   const { error } = await createSharedActivity(compactRoute(route), kind, sourceId, share, performedOn, stats, photos);
-  if (error && photos.length) await removeMedia(photos);
+  if (error && !share.paths && photos.length) await removeMedia(photos);
   return { error };
 }

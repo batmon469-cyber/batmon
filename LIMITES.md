@@ -8,7 +8,7 @@ Mirar una vez por semana. Avisar y actuar al **80 %**.
 
 | Señal | Límite gratis | Actuar al llegar a | Dónde se ve |
 |---|---|---|---|
-| Fotos y videos guardados | 1 GB | 800 MB | Supabase → Organization → Usage → Storage |
+| Fotos guardadas (y videos antiguos) | 1 GB | 800 MB | Supabase → Organization → Usage → Storage |
 | Base de datos | 500 MB | 400 MB | Supabase → Usage → Database size |
 | Transferencia de Supabase | 5 GB al mes (+5 GB desde caché) | 4 GB | Supabase → Usage → Egress |
 | Transferencia de la web | 5 GB al mes | 4 GB | Render → Billing / Usage |
@@ -52,7 +52,9 @@ Ya hecho: fotos reducidas antes de subir (1440 px), ejercicios también; el tel�
 
 Por decidir, de mayor a menor efecto:
 
-1. **Videos:** es lo que más gasta. Quitarlos, o limitarlos a 10 MB (hoy 30 MB).
+Los videos dejaron de subirse el 30/11/2026 (hace falta la migración 0039 para que el almacén también los rechace): vale la columna «sin videos».
+
+1. Borrar los videos antiguos que ya no hagan falta.
 2. Borrar los comprobantes de pagos aprobados con más de 6 meses.
 3. Guardar menos puntos por ruta (la base duraría varias veces más).
 4. Con socios que pagan, pasar a Supabase Pro: es lo que da copias de seguridad.

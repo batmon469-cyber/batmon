@@ -13,10 +13,11 @@ const styleKey = (userId) => `batmon_share_style_${userId}`;
 const readStyle = (userId) => { try { return JSON.parse(localStorage.getItem(styleKey(userId))) || {}; } catch { return {}; } };
 
 /**
- * @param run     { name, date, distanceKm, durationSec, elevation, segments, photos }
+ * @param run     { name, date, distanceKm, durationSec, elevation, segments, photos, photo }
  * @param userId  para recordar el estilo elegido
+ * @param host    ventana <dialog> abierta sobre la que debe verse el editor
  */
-export function openShareImage(run, userId) {
+export function openShareImage(run, userId, { host } = {}) {
   const saved = readStyle(userId);
   const state = {
     format: FORMATS[saved.format] ? saved.format : 'historia',
@@ -38,10 +39,11 @@ export function openShareImage(run, userId) {
     <p class="share-studio__hint">Arrastra cada dato para moverlo. Con dos dedos cambias su tamaño.</p>
     <nav class="share-studio__tabs">${Object.entries(TABS).map(([id, name]) => `<button type="button" data-tab="${id}">${name}</button>`).join('')}</nav>
     <div class="share-studio__panel"></div>
-    <footer class="share-studio__actions"><button type="button" class="btn ghost" data-download>Descargar</button><button type="button" class="btn" data-send>Compartir</button></footer>
+    <footer class="share-studio__actions"><button type="button" class="btn ghost" data-download>Descargar foto</button><button type="button" class="btn" data-send>Compartir</button></footer>
     <input type="file" accept="image/*" capture="environment" data-file="camera" hidden>
     <input type="file" accept="image/*" data-file="gallery" hidden>
   </section>`, { className: 'share-studio', backdrop: false });
+  host?.append(modal); // sobre un <dialog> abierto, fuera de él quedaría tapado
 
   const canvas = $('canvas', modal), ctx = canvas.getContext('2d'), panel = $('.share-studio__panel', modal);
   let tab = 'foto', selected = null, guide = false, frame = 0;
@@ -234,6 +236,9 @@ export function openShareImage(run, userId) {
   modal.addEventListener('click', (event) => { if (event.target.closest('[data-close]')) window.removeEventListener('hashchange', onHash); });
 
   resize(); arrange(true); showPanel();
+  // se abre ya con la foto elegida en el formulario o con la de la carrera
+  if (run.photo) usePhoto(run.photo);
+  else if (run.photos?.[0]) useActivityPhoto(run.photos[0]);
   // las letras se redibujan cuando terminan de cargar las tipografías
   Promise.all([document.fonts.load('400 96px Anton'), document.fonts.load('700 100px Inter'), document.fonts.load('600 38px Inter')])
     .then(() => arrange()).catch(() => {});

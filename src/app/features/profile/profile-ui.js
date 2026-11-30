@@ -1,4 +1,4 @@
-// Perfil: progreso interactivo, galería de fotos/videos (mantén presionado para gestionar), fotos de sesión,
+// Perfil: progreso interactivo, galería de fotos (mantén presionado para gestionar), fotos de sesión,
 // privacidad y perfil de otro socio al estilo Instagram. Todo con el diseño Soft UI del club.
 import { openShredder } from '../../ui/shredder.js';
 import { iso, fmt, closeButton, notify, confirmDialog } from '../../core/common.js';
@@ -12,11 +12,11 @@ import { logrosMarkup, computeLogros } from '../../core/logros.js';
 import { activityPhotos, createManualPost, createSessionPost, deletePost, friendshipsOf, myMediaPosts, notifyProfileView, profileStats, publicPosts, publicProfile, setProfilePrivacy, updatePost } from './data.js';
 import { acceptFriendRequest, removeFriendship, sendFriendRequest } from '../../core/social/data.js';
 import { removeMedia, signedMediaUrl, uploadMedia } from '../../core/media/data.js';
+import { removeUnusedPhotos } from '../../core/share/data.js';
 
 const svg = (d) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 export const TAB_ICONS = {
   photos: svg('<rect x="3" y="6" width="18" height="14" rx="3"/><circle cx="12" cy="13" r="3.4"/><path d="M8.5 6l1.4-2.2h4.2L15.5 6"/>'),
-  videos: svg('<rect x="3" y="5" width="18" height="14" rx="3.5"/><path d="M10.2 9.2v5.6l4.8-2.8z"/>'),
   progress: svg('<path d="M3.5 3.5v17h17"/><path d="M7.5 15.5l3.8-4.6 3 2.8 5-6.2"/>'),
   logros: svg('<path d="M8 4h8v5.5a4 4 0 0 1-8 0z"/><path d="M8 6H5.2a2.8 2.8 0 0 0 3 4.4M16 6h2.8a2.8 2.8 0 0 1-3 4.4M12 13.5V17M8.5 20h7M10 17h4"/>'),
 };
@@ -157,14 +157,14 @@ export function openMediaSheet(ctx, post, url, onChange = () => {}) {
     if (del) del.onclick = () => { m.remove(); openShredder({ name: 'foto o video', onCommit: async () => {
       const { error } = await deletePost(post.id, ctx.user.id);
       if (error) { notify(error.message); return; }
-      if (/\/(posts|session)\//.test(post.media_path)) await removeMedia([post.media_path]);
+      await removeUnusedPhotos([post.media_path]); // puede ser la foto de una carrera
       onChange();
     } }); };
   };
   draw();
 }
 
-/** Mis fotos y videos (Editar perfil): lo publicado, lo oculto y las fotos tomadas en sesiones que aún no están en el perfil. */
+/** Mis fotos (Editar perfil): lo publicado, lo oculto y las fotos tomadas en sesiones que aún no están en el perfil. */
 export async function mountMediaManager(box, ctx) {
   box.innerHTML = '<p class="muted">Cargando…</p>';
   const [postsRes, actRes] = await Promise.all([
@@ -175,13 +175,13 @@ export async function mountMediaManager(box, ctx) {
   const candidates = (actRes.data || []).flatMap((a) => (a.activity_photos || []).filter((path) => !used.has(path)).map((path) => ({ _new: true, published: false, media_path: path, media_type: 'image', session_kind: a.discipline, session_ref: a.id, module_key: a.discipline, created_at: a.performed_on })));
   const refresh = () => mountMediaManager(box, ctx);
   box.innerHTML = `<p class="muted">Aquí está todo lo que tomaste. Toca una para ver; mantén presionada para publicarla, ocultarla o cambiar su categoría y filtro.</p>
-    <label class="pf-upload">Subir foto o video<input type="file" data-up accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime"></label>
+    <label class="pf-upload">Subir foto<input type="file" data-up accept="image/jpeg,image/png,image/webp"></label>
     <h3 class="pf-sub">En mi perfil (${posts.length})</h3><div data-own></div>
     <h3 class="pf-sub">Tomadas en sesiones (${candidates.length})</h3><div data-cand></div>`;
   box.querySelector('[data-up]').onchange = async (e) => {
     const file = e.target.files[0]; if (!file) return;
-    if (!['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/quicktime'].includes(file.type)) { notify('Formato no permitido (JPG, PNG, WebP, MP4 o MOV).'); return; }
-    if (file.size > 30 * 1024 * 1024) { notify('El archivo supera 30 MB.'); return; }
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) { notify('Usa una foto JPG, PNG o WebP.'); return; }
+    if (file.size > 25 * 1024 * 1024) { notify('La foto supera 25 MB.'); return; }
     const ext = file.name.split('.').pop().toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg', path = `${ctx.user.id}/posts/${crypto.randomUUID()}.${ext}`;
     const up = await uploadMedia(path, file);
     if (up.error) { notify(up.error.message); return; }
@@ -190,13 +190,13 @@ export async function mountMediaManager(box, ctx) {
     notify('Subida. Mantenla presionada para publicarla.', 'success'); refresh();
   };
   await Promise.all([
-    mountMediaGrid(box.querySelector('[data-own]'), ctx, { posts, own: true, onChange: refresh, emptyText: 'Aún no tienes fotos ni videos.' }),
+    mountMediaGrid(box.querySelector('[data-own]'), ctx, { posts, own: true, onChange: refresh, emptyText: 'Aún no tienes fotos.' }),
     mountMediaGrid(box.querySelector('[data-cand]'), ctx, { posts: candidates, own: true, onChange: refresh, emptyText: 'Las fotos que tomes en tus sesiones aparecerán aquí.' }),
   ]);
 }
 /* ───────────────────────── Privacidad ───────────────────────── */
 
-export const PRIVACY_ITEMS = [['photos', 'Fotos'], ['videos', 'Videos'], ['progress', 'Mi progreso'], ['logros', 'Mis logros']];
+export const PRIVACY_ITEMS = [['photos', 'Fotos'], ['progress', 'Mi progreso'], ['logros', 'Mis logros']];
 export const privacyOf = (profile) => ({ photos: true, videos: true, progress: false, logros: false, ...(profile?.profile_privacy || {}) });
 
 export function mountPrivacy(box, ctx) {
@@ -230,12 +230,12 @@ export async function renderPublicProfile(v, ctx, personId) {
   const accepted = edge?.status === 'accepted', incoming = edge?.status === 'pending' && edge.addressee === me, outgoing = edge?.status === 'pending' && edge.requester === me;
   const priv = { photos: true, videos: true, progress: false, logros: false, ...(info.privacy || {}) };
   const name = info.full_name || 'Socio Batmon', avatar = await avatarSrc(info, 1800), rank = info.rank_name ? rankByName(info.rank_name) : null;
-  const tabs = accepted ? [['photos', 'Fotos', TAB_ICONS.photos], ['videos', 'Videos', TAB_ICONS.videos], ['progress', 'Progreso', TAB_ICONS.progress], ['logros', 'Logros', TAB_ICONS.logros]].filter(([k]) => priv[k]) : [];
+  const tabs = accepted ? [['photos', 'Fotos', TAB_ICONS.photos], ['progress', 'Progreso', TAB_ICONS.progress], ['logros', 'Logros', TAB_ICONS.logros]].filter(([k]) => priv[k]) : [];
   let tab = tabs[0]?.[0] || '';
   const action = incoming ? '<button class="btn" data-accept>Aceptar</button>' : accepted ? '<button class="btn ghost" data-unfollow>Amigos</button>' : outgoing ? '<span class="muted">Solicitud enviada</span><button class="btn ghost" data-cancel>Cancelar solicitud</button>' : '<button class="btn" data-follow>Agregar amigo</button>';
   v.innerHTML = `<section class="ig"><div class="ig-top"><button class="link" id="ig-back" type="button" aria-label="Volver">←</button><b>${esc(name)}</b><span></span></div>
     <div class="ig-head"><button type="button" class="ig-avatar" id="ig-avatar" aria-label="Ver foto">${avatar ? avatarImg(avatar) : esc(initialsOf(name))}</button><div class="ig-counts"><div><b>${info.posts ?? 0}</b><span>Publicaciones</span></div><div><b>${info.friends ?? 0}</b><span>Amigos</span></div></div></div>
-    <div class="ig-bio"><b>${esc(name)}</b>${rank ? `<span class="ig-rank"><img src="${rank.icon}" alt="" width="18" height="18">${esc(rank.name)}</span>` : ''}</div>
+    <div class="ig-bio"><b>${esc(name)}</b>${rank ? `<span class="ig-rank"><img src="${rank.icon}" alt="" width="18" height="18">${esc(rank.name)}</span>` : ''}${info.bio ? `<p class="pf-bio">${esc(info.bio)}</p>` : ''}</div>
     <div class="ig-actions">${action}</div>
     ${tabs.length ? `<nav class="ig-tabs" aria-label="Contenido">${tabs.map(([k, t, ic]) => `<button type="button" data-tab="${k}" class="${tab === k ? 'on' : ''}" aria-label="${t}">${ic}</button>`).join('')}</nav>` : ''}
     <div id="ig-body">${accepted ? (tabs.length ? '' : '<div class="profile-empty">Este socio no compartió contenido en su perfil.</div>') : '<div class="profile-empty">Cuando sean amigos verás lo que comparte.</div>'}</div></section>`;
@@ -251,10 +251,10 @@ export async function renderPublicProfile(v, ctx, personId) {
   const showTab = async () => {
     v.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
     if (!tab) return;
-    if (tab === 'photos' || tab === 'videos') {
-      const { data, error: postError } = await publicPosts(personId, tab);
+    if (tab === 'photos') {
+      const { data, error: postError } = await publicPosts(personId);
       if (postError) { body.innerHTML = '<div class="card warn">No se pudo cargar. Revisa tu conexión.</div>'; return; }
-      await mountMediaGrid(body, ctx, { posts: data.filter((p) => p.published !== false), emptyText: tab === 'videos' ? 'Aún no hay videos.' : 'Aún no hay fotos.' });
+      await mountMediaGrid(body, ctx, { posts: data.filter((p) => p.published !== false), emptyText: 'Aún no hay fotos.' });
     } else {
       body.innerHTML = '<p class="muted">Cargando…</p>';
       const { data: s, error: e } = await profileStats(personId);

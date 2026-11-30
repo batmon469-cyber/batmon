@@ -1,5 +1,5 @@
 // En «Editar actividad» de una carrera guardada: publicarla en el club y crear su foto para descargar.
-import { bindShareSection, publishShare, readShare, shareSectionMarkup } from '../../ui/share-section.js';
+import { bindShareSection, publishShare, readShare, reusePhoto, shareSectionMarkup } from '../../ui/share-section.js';
 import { sharedBySource, updateSharedActivity } from '../../core/share/data.js';
 import { activityLogros } from '../../core/logros.js';
 
@@ -20,7 +20,7 @@ export function decorateEditForm(form, { route, onImage }) {
 
 /** Tras guardar los cambios: publica (si se activó) o actualiza lo ya publicado. Devuelve { published, error }. */
 export async function publishEdited(form, { userId, id, row, route, previous }) {
-  const share = readShare(form, row.activity_name);
+  const share = reusePhoto(readShare(form, row.activity_name), row.activity_photos);
   const numbers = { distance_km: Number(row.distance_km), duration_sec: row.duration_seconds, elevation_m: row.elevation_m };
   if (share) {
     const stats = { ...numbers, moving_sec: row.moving_time_sec, logros: activityLogros({ kind: 'running', distanceKm: numbers.distance_km, durationMin: row.duration_seconds / 60, previous }) };

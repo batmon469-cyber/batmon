@@ -37,32 +37,29 @@ export async function renderProfile(v) {
   const sharedCount = sharedRes?.count || 0;
   const challengeRows = (challengeRes?.data || []);
   const challengeExtra = { points: challengeRows.reduce((n, r) => n + (r.reward || 0), 0), items: challengeRows };
-  const mediaKey = `profile_view_${ctx.user.id}`, catKey = `profile_cat_${ctx.user.id}`;
+  const mediaKey = `profile_view_${ctx.user.id}`;
   const saved = localStorage.getItem(mediaKey);
-  const tab = ['posts','videos','progress','logros'].includes(saved) ? saved : 'posts';
+  const tab = ['posts','progress','logros'].includes(saved) ? saved : 'posts';
   const initials = initialsOf(ctx.profile?.full_name);
   const avatarUrl = await avatarSrc(ctx.profile);
   const logroList = computeLogros({activities,workouts,shared:sharedCount}), accountPts = logrosPoints(logroList,0), myRank = rankFor(accountPts + challengeExtra.points);
   const pendingRequests = Math.max(friendships.filter(f=>f.status==='pending'&&f.addressee===ctx.user.id).length, (notifCountRes?.count||0)+(evCountRes?.count||0));
   if (!failed) reportProgress(ctx, activities, workouts); // con datos incompletos se avisaría un rango menor
   const acceptedCount = friendships.filter(f=>f.status==='accepted').length;
-  const postCount = (postsRes.data||[]).filter(p=>p.published!==false).length;
-  const tabs = [['posts',TAB_ICONS.photos,'Fotos'],['videos',TAB_ICONS.videos,'Videos'],['progress',TAB_ICONS.progress,'Progreso'],['logros',TAB_ICONS.logros,'Logros']];
+  const postCount = (postsRes.data||[]).filter(p=>p.published!==false&&p.media_type!=='video').length;
+  const tabs = [['posts',TAB_ICONS.photos,'Fotos'],['progress',TAB_ICONS.progress,'Progreso'],['logros',TAB_ICONS.logros,'Logros']];
   v.innerHTML = `<section class="profile-page"><header class="pf-top"><span class="pf-top__spacer" aria-hidden="true"></span><h1 class="pf-fullname">${esc(ctx.profile?.full_name || 'Socio Batmon')}</h1><div class="profile-tools"><button id="notifications-open" class="notifications-open" aria-label="Abrir notificaciones" title="Notificaciones"><svg viewBox="0 0 448 512" class="bell" aria-hidden="true"><path d="M224 0c-17.7 0-32 14.3-32 32V49.9C119.5 61.4 64 124.2 64 200v33.4c0 45.4-15.5 89.5-43.8 124.9L5.3 377c-5.8 7.2-6.9 17.1-2.9 25.4S14.8 416 24 416H424c9.2 0 17.6-5.3 21.6-13.6s2.9-18.2-2.9-25.4l-14.9-18.6C399.5 322.9 384 278.8 384 233.4V200c0-75.8-55.5-138.6-128-150.1V32c0-17.7-14.3-32-32-32zm0 96h8c57.4 0 104 46.6 104 104v33.4c0 47.9 13.9 94.6 39.7 134.6H72.3C98.1 328 112 281.3 112 233.4V200c0-57.4 46.6-104 104-104h8zm64 352H224 160c0 17 6.7 33.3 18.7 45.3s28.3 18.7 45.3 18.7s33.3-6.7 45.3-18.7s18.7-28.3 18.7-45.3z"/></svg>${pendingRequests?`<span class="notification-badge">${pendingRequests}</span>`:''}</button><button id="settings-open" class="settings-hamburger" aria-label="Abrir configuración"><span class="line1"></span><span class="line2"></span><span class="line3"></span></button></div></header>
     <div class="pf-stats"><div class="pf-avatar-wrap"><button type="button" class="profile-avatar" id="avatar-view" aria-label="Ver foto de perfil">${avatarUrl?avatarImg(avatarUrl,'Foto de perfil'):initials}</button><button type="button" class="rank-mini" id="rank-open" aria-label="Rango ${esc(myRank.name)}. Ver información"><img src="${myRank.icon}" alt="" width="30" height="30"></button></div><div class="pf-side">${ctx.profile?.username?`<span class="pf-user">${esc(ctx.profile.username)}</span>`:''}<div class="pf-counts"><div><b>${postCount}</b><span>publicaciones</span></div><div><b>${acceptedCount}</b><span>amigos</span></div></div></div></div>
+    ${ctx.profile?.bio?`<p class="pf-bio">${esc(ctx.profile.bio)}</p>`:''}
     <div class="profile-actions"><button id="edit-profile" class="btn ghost">Editar perfil</button><button id="membership-open" class="btn ghost">Membresía</button></div>
-    <nav class="profile-media-tabs" aria-label="Fotos, videos, progreso y logros">${tabs.map(([k,ic,t])=>`<button data-media="${k}" class="${tab===k?'on':''}" aria-label="${t}" title="${t}">${ic}</button>`).join('')}</nav>
+    <nav class="profile-media-tabs" aria-label="Fotos, progreso y logros">${tabs.map(([k,ic,t])=>`<button data-media="${k}" class="${tab===k?'on':''}" aria-label="${t}" title="${t}">${ic}</button>`).join('')}</nav>
     <div id="pf-body"></div></section>`;
   const body = $('#pf-body',v);
   if (tab === 'progress') mountProgress(body,{activities,workouts});
   else if (tab === 'logros') body.innerHTML = logrosMarkup(logroList,challengeExtra);
   else {
-    const isVideo = tab === 'videos', list = (postsRes.data||[]).filter(p=>(p.media_type==='video')===isVideo);
-    const cats = [...new Set(list.map(p=>p.module_key).filter(Boolean))];
-    const cat = cats.includes(localStorage.getItem(catKey)) ? localStorage.getItem(catKey) : 'all';
-    body.innerHTML = `${cats.length>1?`<div class="pf-chips pf-chips--scroll"><button type="button" class="${cat==='all'?'on':''}" data-cat="all">Todo</button>${cats.map(k=>`<button type="button" class="${cat===k?'on':''}" data-cat="${k}">${esc(({running:'Running',cycling:'Ciclismo',swimming:'Natación',plyo:'Pliometría',training:'Gym'})[k]||k)}</button>`).join('')}</div>`:''}<div id="pf-grid"></div>`;
-    body.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{localStorage.setItem(catKey,b.dataset.cat);renderProfile(v);});
-    mountMediaGrid($('#pf-grid',body),ctx,{posts:list.filter(p=>cat==='all'||p.module_key===cat),own:true,onChange:()=>renderProfile(v),emptyText:isVideo?'Aún no tienes videos. Grábalos al terminar una sesión o súbelos desde Editar perfil.':'Aún no tienes fotos. Toma una al terminar una sesión o súbela desde Editar perfil.'});
+    const photos = (postsRes.data||[]).filter(p=>p.media_type!=='video');
+    mountMediaGrid(body,ctx,{posts:photos,own:true,onChange:()=>renderProfile(v),emptyText:'Aún no tienes fotos. Toma una al terminar una sesión o súbela desde Editar perfil.'});
   }
   $('#avatar-view',v).onclick=()=>avatarUrl?openPhotoViewer(avatarUrl,ctx.profile?.full_name||''):notify('Aún no tienes foto. Súbela en Editar perfil.','info');
   $('#settings-open',v).onclick=e=>{const button=e.currentTarget;button.classList.add('is-opening');button.disabled=true;setTimeout(()=>renderProfileSettings(v),320);};
@@ -76,9 +73,9 @@ export async function renderProfile(v) {
 function renderEditProfile(v, avatarUrl, initials) {
   v.innerHTML=`<div class="pf-edit-head"><button class="link" id="edit-back" type="button">← Volver al perfil</button><h1>Editar perfil</h1></div>
     <div class="pf-accs">
-    <details class="card pf-acc"><summary><b>Foto y nombre</b><small>Cómo te ven los demás</small></summary><form id="profile-form"><div class="edit-avatar"><span class="community-avatar edit-avatar__img">${avatarUrl?avatarImg(avatarUrl,'Foto actual'):esc(initials)}</span><div><b>Foto de perfil</b><small class="muted">Si entraste con Google se usa tu foto de Google hasta que subas otra.</small></div></div><label>Cambiar foto<input id="profile-photo" type="file" accept="image/jpeg,image/png,image/webp"></label><label for="profile-name">Nombre</label><input id="profile-name" value="${esc(ctx.profile?.full_name||'')}" required><label for="profile-username">Nombre de usuario</label><input id="profile-username" value="${esc(ctx.profile?.username||'')}" minlength="3" maxlength="24" pattern="[a-zA-Z0-9_.\-]{3,24}" autocapitalize="none" autocomplete="off" spellcheck="false"><small class="muted" id="username-note">Único en el club. Letras, números, punto, guion y guion bajo.</small><button class="btn">Guardar</button><p class="msg" id="profile-msg"></p></form></details>
-    <details class="card pf-acc" id="acc-media"><summary><b>Mis fotos y videos</b><small>Publica, oculta y elige categoría</small></summary><div class="pf-acc__body" data-body></div></details>
-    <details class="card pf-acc" id="acc-privacy"><summary><b>Qué pueden ver de mí</b><small>Fotos, videos, progreso y logros</small></summary><div class="pf-acc__body" data-body></div></details>
+    <details class="card pf-acc"><summary><b>Mi perfil</b><small>Foto, nombre y descripción</small></summary><form id="profile-form"><div class="edit-avatar"><span class="community-avatar edit-avatar__img">${avatarUrl?avatarImg(avatarUrl,'Foto actual'):esc(initials)}</span><div><b>Foto de perfil</b><small class="muted">Si entraste con Google se usa tu foto de Google hasta que subas otra.</small></div></div><label>Cambiar foto<input id="profile-photo" type="file" accept="image/jpeg,image/png,image/webp"></label><label for="profile-name">Nombre</label><input id="profile-name" value="${esc(ctx.profile?.full_name||'')}" required><label for="profile-bio">Descripción breve</label><textarea id="profile-bio" rows="2" maxlength="150" placeholder="Cuenta algo de ti (opcional)">${esc(ctx.profile?.bio||'')}</textarea><label for="profile-username">Nombre de usuario</label><input id="profile-username" value="${esc(ctx.profile?.username||'')}" minlength="3" maxlength="24" pattern="[a-zA-Z0-9_.\-]{3,24}" autocapitalize="none" autocomplete="off" spellcheck="false"><small class="muted" id="username-note">Único en el club. Letras, números, punto, guion y guion bajo.</small><button class="btn">Guardar</button><p class="msg" id="profile-msg"></p></form></details>
+    <details class="card pf-acc" id="acc-media"><summary><b>Mis fotos</b><small>Publica, oculta y elige categoría</small></summary><div class="pf-acc__body" data-body></div></details>
+    <details class="card pf-acc" id="acc-privacy"><summary><b>Qué pueden ver de mí</b><small>Fotos, progreso y logros</small></summary><div class="pf-acc__body" data-body></div></details>
     <details class="card pf-acc" id="acc-bf"><summary><b>Mejores amigos</b><small>Tu círculo cercano</small></summary><div class="pf-acc__body" data-body></div></details>
     </div>`;
   const lazy=(id,mount)=>{const d=$(id,v);let done=false;d.addEventListener('toggle',()=>{if(d.open&&!done){done=true;mount($('[data-body]',d));}});};
@@ -88,6 +85,7 @@ function renderEditProfile(v, avatarUrl, initials) {
   decorateBackButton($('#edit-back',v));
   $('#edit-back',v).onclick=()=>renderProfile(v);
   $('#profile-form',v).onsubmit=async e=>{e.preventDefault();const msg=$('#profile-msg',v),btn=e.currentTarget.querySelector('.btn');const name=$('#profile-name',v).value.trim(),file=$('#profile-photo',v).files[0];btn.disabled=true;const patch={full_name:name};
+    const bio=$('#profile-bio',v).value.trim();if(bio!==(ctx.profile?.bio||''))patch.bio=bio||null; // solo si cambió
     const uname=$('#profile-username',v).value.trim().toLowerCase();let newUser=null;
     if(uname&&uname!==(ctx.profile?.username||'').toLowerCase()){
       if(!/^[a-z0-9_.-]{3,24}$/.test(uname)){msg.textContent='El usuario debe tener de 3 a 24 caracteres: letras, números, punto, guion o guion bajo.';btn.disabled=false;return;}
@@ -100,7 +98,7 @@ function renderEditProfile(v, avatarUrl, initials) {
     }
     if(file){if(!/^image\/(jpeg|png|webp)$/.test(file.type)){msg.textContent='Usa una imagen JPG, PNG o WebP.';btn.disabled=false;return;}if(file.size>8*1024*1024){msg.textContent='La foto debe pesar menos de 8 MB.';btn.disabled=false;return;}
       const path=`${ctx.user.id}/avatar-${Date.now()}.${file.name.split('.').pop().toLowerCase().replace(/[^a-z0-9]/g,'')||'jpg'}`;const up=await uploadPhoto(path, file);if(up.error){msg.textContent=up.error.message;btn.disabled=false;return;}patch.avatar_path=path;}
-    const {error}=await updateProfile(ctx.user.id, patch);if(error){msg.textContent=error.message;btn.disabled=false;return;}Object.assign(ctx.profile,patch);if(newUser)ctx.profile.username=newUser;notify('Perfil actualizado.','success');renderProfile(v);};
+    const {error}=await updateProfile(ctx.user.id, patch);if(error){msg.textContent='bio' in patch&&/bio|column|schema/i.test(error.message)?'Falta aplicar la migración 0039 en Supabase para guardar la descripción.':error.message;btn.disabled=false;return;}Object.assign(ctx.profile,patch);if(newUser)ctx.profile.username=newUser;notify('Perfil actualizado.','success');renderProfile(v);};
   let unTimer=null;const unInput=$('#profile-username',v),unNote=$('#username-note',v);
   unInput.oninput=()=>{clearTimeout(unTimer);const val=unInput.value.trim().toLowerCase();if(!val||val===(ctx.profile?.username||'').toLowerCase()){unNote.textContent='Único en el club. Letras, números, punto, guion y guion bajo.';return;}if(!/^[a-z0-9_.-]{3,24}$/.test(val)){unNote.textContent='De 3 a 24 caracteres: letras, números, punto, guion o guion bajo.';return;}unNote.textContent='Comprobando…';unTimer=setTimeout(async()=>{const {data:free}=await usernameAvailable(val);if(unInput.value.trim().toLowerCase()!==val)return;unNote.textContent=free===false?'Ese nombre de usuario ya existe.':'Disponible.';},350);};
 }

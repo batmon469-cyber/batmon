@@ -17,13 +17,27 @@ export async function deleteWithShare(remove, sourceId, photos = []) {
     const { error } = await supabase.from('shared_activities').delete().in('id', rows.map((r) => r.id));
     if (error) return { ...result, cleanupError: error };
   }
-  const paths = [...new Set([...(photos || []), ...rows.flatMap((r) => r.photos || [])])];
-  if (cards.error || !paths.length) return { ...result, cleanupError: cards.error };
-  const used = await supabase.from('profile_posts').select('media_path').in('media_path', paths);
-  if (used.error) return { ...result, cleanupError: used.error };
-  const inUse = new Set(used.data.map((p) => p.media_path)), unused = paths.filter((p) => !inUse.has(p));
-  const { error } = unused.length ? await removeMedia(unused) : { error: null };
+  const paths = [...(photos || []), ...rows.flatMap((r) => r.photos || [])];
+  if (cards.error) return { ...result, cleanupError: cards.error };
+  const { error } = await removeUnusedPhotos(paths);
   return { ...result, cleanupError: error };
+}
+
+/** Borra solo las fotos que ya no usa ninguna actividad, tarjeta del Club ni publicación. Ante la duda, no borra. */
+export async function removeUnusedPhotos(list = []) {
+  const paths = [...new Set(list)];
+  if (!paths.length) return { error: null };
+  const checks = await Promise.all([
+    supabase.from('profile_posts').select('media_path').in('media_path', paths),
+    supabase.from('shared_activities').select('photos').overlaps('photos', paths),
+    supabase.from('activities').select('activity_photos').overlaps('activity_photos', paths),
+  ]);
+  const failed = checks.find((c) => c.error);
+  if (failed) return { error: failed.error };
+  const [posts, cards, activities] = checks.map((c) => c.data || []);
+  const inUse = new Set([...posts.map((p) => p.media_path), ...cards.flatMap((c) => c.photos || []), ...activities.flatMap((a) => a.activity_photos || [])]);
+  const unused = paths.filter((p) => !inUse.has(p));
+  return unused.length ? removeMedia(unused) : { error: null };
 }
 
 export const createSharedActivity = (shape, kind, sourceId, share, performedOn, stats, photos) => supabase.from('shared_activities').insert({

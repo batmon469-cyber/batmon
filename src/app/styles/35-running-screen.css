@@ -225,3 +225,6 @@ body.run-takeover .run-module>.training-back-button{display:none}
 .run-circle-btn--big:not(.run-circle-btn--outline) svg,.run-circle-btn--big:not(.run-circle-btn--outline) svg rect{fill:#fff!important;color:#fff!important}
 /* En plena carrera, deslizar hacia abajo no recarga la página. */
 html:has(body.run-takeover),body.run-takeover{overscroll-behavior-y:none}
+/* Foto de la carrera: el campo y, al lado, el lápiz para editarla */
+.run-photo-field{display:flex;gap:10px;align-items:center}.run-photo-field>label{flex:1;min-width:0}
+body.appbody .run-photo-field .run-photo-edit{flex:0 0 48px;display:grid;place-items:center;width:48px;min-width:48px;height:48px;min-height:48px;margin:0;padding:0;border-radius:var(--radius-pill)}

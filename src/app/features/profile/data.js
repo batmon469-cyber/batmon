@@ -13,10 +13,10 @@ export const updatePost = (postId, userId, fields) => supabase.from('profile_pos
 export const deletePost = (postId, userId) => supabase.from('profile_posts').delete().eq('id', postId).eq('user_id', userId);
 export const myMediaPosts = (userId) => supabase.from('profile_posts').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(120);
 export const activityPhotos = async () => supabase.from('activities').select('id,discipline,activity_photos,performed_on').eq('user_id', await myId()).order('performed_on', { ascending: false }).limit(80);
-export const createManualPost = (moduleKey, userId, path, file) => supabase.from('profile_posts').insert({ user_id: userId, module_key: moduleKey, media_path: path, media_type: file.type.startsWith('video/') ? 'video' : 'image', caption: '', published: false, source: 'manual' });
+export const createManualPost = (moduleKey, userId, path, file) => supabase.from('profile_posts').insert({ user_id: userId, module_key: moduleKey, media_path: path, media_type: 'image', caption: '', published: false, source: 'manual' });
 export const setProfilePrivacy = (next) => supabase.rpc('set_profile_privacy', { p: next });
 export const publicProfile = (personId) => supabase.rpc('public_profile', { p_user: personId });
 export const friendshipsOf = (me) => supabase.from('friendships').select('id,requester,addressee,status').or(`requester.eq.${me},addressee.eq.${me}`);
-export const publicPosts = (personId, tab) => supabase.from('profile_posts').select('*').eq('user_id', personId).eq('media_type', tab === 'videos' ? 'video' : 'image').order('created_at', { ascending: false }).limit(60);
+export const publicPosts = (personId) => supabase.from('profile_posts').select('*').eq('user_id', personId).eq('media_type', 'image').order('created_at', { ascending: false }).limit(60);
 export const profileStats = (personId) => supabase.rpc('profile_stats', { p_user: personId });
 export const notifyProfileView = (personId) => supabase.rpc('notify_profile_view', { p_target: personId }).then(() => {}, () => {});

@@ -45,7 +45,7 @@ npm run check     # pruebas (arquitectura, memoria de lecturas, cobros, membres�
 
 - Arnés con datos falsos: `/tests/harness/` y `/tests/harness/?admin`; en consola `snapshot('x')`, `compare('x')`, `smoke()`. Parámetros: `?club`, `?dias=-3`, `?prorroga=5`, `?modo=paused|blocked`.
 - El nombre en `package.json` sigue siendo `fluid-cursor`.
-- Base de datos: `supabase/schema.sql` + `supabase/migrations/0002…0038`. Desde aquí solo hay clave pública: los cambios de base de datos o del panel de Supabase los ejecuta una persona (o su agente de navegador) con las instrucciones que se le preparen.
+- Base de datos: `supabase/schema.sql` + `supabase/migrations/0002…0039`. Desde aquí solo hay clave pública: los cambios de base de datos o del panel de Supabase los ejecuta una persona (o su agente de navegador) con las instrucciones que se le preparen.
 - `bat-work/` es el taller del murciélago 3D.
 
 - Página de error: `public/404.html` (animación del hámster; Render la usa para direcciones que no existen).
@@ -68,17 +68,17 @@ Pestañas: **Inicio, Club, Entrenamiento, Perfil**. Rutas: `#inicio #club #train
 | Área | Qué tiene | Carpeta (`src/app/features/`) |
 |---|---|---|
 | Inicio | Saludo, cumplimiento del plan semanal, calendario (eventos, retos, planes, campana), avisos de membresía, tarjetas del día, resumen semanal, actividad reciente | `home/` |
-| Club · Actividad | Actividades compartidas con fotos y mapa, «me gusta», comentarios; publicaciones con foto o video (≤30 MB) para amigos o mejores amigos | `club/` |
+| Club · Actividad | Actividades compartidas con fotos y mapa, «me gusta», comentarios; publicaciones con una foto para amigos o mejores amigos | `club/` |
 | Club · Eventos | Lista, página con mapa, confirmar asistencia, asistentes, usar la ruta en Running, compartir | `club/` |
 | Club · Retos | Filtros, unirse o salir, tabla de posiciones, premio en logros e insignia | `club/` |
 | Club · Miembros | Directorio, solicitudes de amistad, perfiles | `club/` |
 | Entrenamiento | Tarjetas de las disciplinas activas para la persona | `training/hub.js` |
-| Running | GPS en vivo, pausa automática, guardado sin conexión, tramos sin señal estimados (línea punteada), rutas, historial, progreso, plan guiado, editar y publicar, imagen para descargar | `running/` |
+| Running | GPS en vivo, pausa automática, guardado sin conexión, tramos sin señal estimados (línea punteada), rutas, historial, progreso, plan guiado, editar y publicar; una foto por carrera con un lápiz para ponerle los datos y descargarla (`run-photo.js`) | `running/` |
 | Ciclismo y Natación | Solo registro manual e historial | `running/ui.js` |
 | Pliometría | Entrenar (sesión con series, descanso y notas), Mi plan (rutinas semanales), Progreso (récords, historial, pruebas CMJ/SJ/Drop Jump), plan guiado de 8 semanas, ejercicios propios | `plyo/`, `core/coach.js`, `ui/coach.js` |
 | Gimnasio (módulo `training`) | Mi plan por día, sesión con series y descanso, historial | `training/` |
-| Perfil | Foto y rango, notificaciones, pestañas Fotos / Videos / Progreso / Logros, perfil público | `profile/`, `notifications/` |
-| Editar perfil | Foto, nombre, usuario; mis fotos y videos; qué ven de mí; mejores amigos | `profile/` |
+| Perfil | Foto y rango, notificaciones, descripción breve (≤150), pestañas Fotos / Progreso / Logros, perfil público | `profile/`, `notifications/` |
+| Editar perfil | Foto, nombre, usuario y descripción; mis fotos; qué ven de mí; mejores amigos | `profile/` |
 | Configuración | Tema (si el club no lo fija), mis datos y contraseña, entrar a Administración (equipo) y a Súper Admin (dueño), cerrar sesión | `profile/` |
 | Membresía | 200 Bs al mes: QR + comprobante (≤5 MB) o pago en efectivo; tarjeta «Próximamente»; historial | `membership/` |
 | Acceso | Registro (nombre, usuario, carnet, celular de 8 dígitos, correo opcional, contraseña ≥8). No hay recuperación pública: el administrador pone una contraseña nueva | `auth/` |
@@ -114,7 +114,8 @@ Archivos (buckets): `receipts, profile-media, event-media, exercise-media, payme
 
 - Toda consulta «mía» filtra por `user_id`; las listas que crecen usan `core/paging.js` (Supabase corta en 1000).
 - Tabla nueva del club → agregarla a las políticas `app_lock_*` (`0035`).
-- Límites de actividades: distancia entre 0 y 1000 km, duración < 5000 min, notas ≤1000, 3 fotos, ruta ≤2 MB.
+- Límites de actividades: distancia entre 0 y 1000 km, duración < 5000 min, notas ≤1000, ruta ≤2 MB y **1 foto** (las antiguas pueden tener hasta 3).
+- **Solo fotos (30/11/2026):** ya no se suben videos; los antiguos se siguen viendo en el Club y su dueño puede borrarlos en Editar perfil → Mis fotos. Una foto se sube una vez y se reutiliza (carrera, Club y perfil): para borrar archivos usar `removeUnusedPhotos` (`core/share/data.js`).
 - En el teléfono: carrera en curso `batmon_running_live_<id>`, pendientes de subir `batmon_running_pending_<id>`, arranque sin servidor `batmon_arranque`.
 
 ## Revisión de errores — 29/11/2026
@@ -144,6 +145,8 @@ Cómo se revisó: lectura del código y arnés con datos falsos (44 pantallas de
 17. Con el QR vencido no se envían comprobantes (queda el efectivo). El precio se define en `MEMBERSHIP_PRICE_BS` (`core/membership/rules.js`).
 
 La migración `0038` y las funciones `username-signup` y `username-login` se publicaron en Supabase el 30/11/2026 (respuestas de error probadas desde el panel).
+
+Pendiente: aplicar la migración `0039` en Supabase (descripción del perfil y almacén solo para fotos). Hasta entonces la descripción no se puede guardar.
 
 Por comprobar con cuentas de prueba: entrar con usuario y con correo, registrar una cuenta, borrar una actividad compartida desde el panel y eliminar una cuenta que tenga fotos (Supabase puede negarse a borrar un usuario dueño de archivos).
 
@@ -180,7 +183,7 @@ Primera carga de la pantalla de acceso: de unos 705 kB a 287 kB. Portada complet
 
 1. Dar los datos de contacto y los precios de indumentaria, y corregir los pendientes de `SEGURIDAD_LOCAL.md` (solo en la PC del proyecto).
 2. Comprobar con una cuenta de prueba que el administrador puede restablecer la contraseña.
-3. Revisar plan y copias de seguridad de Supabase (recomendado Pro) y decidir sobre los videos (ver `LIMITES.md`).
+3. Revisar plan y copias de seguridad de Supabase (recomendado Pro; ver `LIMITES.md`).
 4. En Súper Admin: subir el QR de la app y confirmar sus fechas.
 5. Pago con tarjeta (hoy «Próximamente»).
 6. Monitoreo de errores en producción.

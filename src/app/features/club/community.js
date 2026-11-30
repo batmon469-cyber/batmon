@@ -14,6 +14,7 @@ import { avatarSrc } from '../../core/avatar.js';
 import { acceptFriendRequest, acceptedFriends, closeFriends, commentLikes as dbCommentLikes, friendEdges, likeComment, removeFriendship, sendFriendRequest, unlikeComment } from '../../core/social/data.js';
 import { profileDirectory } from '../../core/profile/data.js';
 import { removeMedia, signedMediaUrl, uploadMedia } from '../../core/media/data.js';
+import { removeUnusedPhotos } from '../../core/share/data.js';
 import { addPostComment, createPost, deletePost, feedPosts, likePost, postComments, postReactions, unlikePost } from './data.js';
 
 let section = 'activity';
@@ -52,7 +53,7 @@ async function renderActivity(box, ctx) {
   const directory = directoryRows || [];
   const posts = allPosts.filter((post) => post.published !== false);
   if (!posts.length) {
-    box.innerHTML = `${shareButton()}<div class="card profile-empty">Aún no hay publicaciones tuyas ni de tus amigos. Comparte una foto o video de entrenamiento para iniciar el muro.</div>`;
+    box.innerHTML = `${shareButton()}<div class="card profile-empty">Aún no hay publicaciones tuyas ni de tus amigos. Comparte una foto de entrenamiento para iniciar el muro.</div>`;
     bindShareButton(box, ctx); return;
   }
   const postIds = posts.map(post => post.id);
@@ -125,7 +126,7 @@ async function renderActivity(box, ctx) {
     const postId=button.dataset.deletePost, path=button.dataset.mediaPath;
     const {error: deleteError}=await deletePost(ctx.user.id, postId);
     if(deleteError){notify(deleteError.message);return;}
-    const {error:storageError}=/\/(posts|session)\//.test(path)?await removeMedia([path]):{error:null};
+    const {error:storageError}=await removeUnusedPhotos([path]); // puede ser la foto de una carrera
     if(storageError)notify(`Publicación eliminada, pero no se pudo borrar el archivo: ${storageError.message}`);
     renderCommunity(box.closest('#view')||document.querySelector('#view'),ctx);
   }}));
@@ -140,7 +141,7 @@ function bindShareButton(box, ctx) {
   open.onclick = async () => {
     const closeRows = (await closeFriends()).data || [];
     const modal = openSheet(`<div class="sheet-h"><h2>Compartir entrenamiento</h2>${closeButton()}</div>
-      <form id="community-publish" class="community-publish"><label>Disciplina<select name="module_key">${MODULES.filter(([key])=>ctx.modules?.[key]).map(([key,title])=>`<option value="${key}">${title}</option>`).join('')}</select></label><label>Foto o video<input type="file" name="media" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime" required></label><label>Descripción<input name="caption" maxlength="500" placeholder="¿Qué entrenaste hoy?"></label>
+      <form id="community-publish" class="community-publish"><label>Disciplina<select name="module_key">${MODULES.filter(([key])=>ctx.modules?.[key]).map(([key,title])=>`<option value="${key}">${title}</option>`).join('')}</select></label><label>Subir foto<input type="file" name="media" accept="image/jpeg,image/png,image/webp" required></label><label>Descripción<input name="caption" maxlength="500" placeholder="¿Qué entrenaste hoy?"></label>
         <fieldset class="share-audience"><legend>¿Quién puede verlo?</legend>
           <nav class="running-pages tabs-pill tabs-pill--2" aria-label="Quién puede verlo"><input class="tabs-pill__input" type="radio" name="visibility" id="vis-friends" value="friends" checked><label class="tabs-pill__label" for="vis-friends">Mis amigos</label><input class="tabs-pill__input" type="radio" name="visibility" id="vis-close" value="close"><label class="tabs-pill__label" for="vis-close">Mejores amigos</label><div class="tabs-pill__indicator" aria-hidden="true"></div></nav>
           <small class="muted" data-audience-note></small></fieldset>
@@ -151,16 +152,16 @@ function bindShareButton(box, ctx) {
     const close = () => modal.remove();
     form.onsubmit = async event => {
       event.preventDefault(); const file = form.elements.media.files[0], msg = form.querySelector('.msg'), button = form.querySelector('button[type="submit"]');
-      if (!file) { msg.textContent = 'Elige una foto o video.'; return; }
-      if (file.size > 30 * 1024 * 1024) { msg.textContent = 'El archivo supera el límite de 30 MB.'; return; }
-      if (!['image/jpeg','image/png','image/webp','video/mp4','video/quicktime'].includes(file.type)) { msg.textContent = 'Formato no permitido. Usa JPG, PNG, WebP, MP4 o MOV.'; return; }
+      if (!file) { msg.textContent = 'Elige una foto.'; return; }
+      if (file.size > 25 * 1024 * 1024) { msg.textContent = 'La foto supera el límite de 25 MB.'; return; }
+      if (!['image/jpeg','image/png','image/webp'].includes(file.type)) { msg.textContent = 'Usa una foto JPG, PNG o WebP.'; return; }
       button.disabled = true; msg.textContent = 'Subiendo publicación…';
       const ext = file.name.split('.').pop().toLowerCase().replace(/[^a-z0-9]/g, '');
       const path = `${ctx.user.id}/posts/${crypto.randomUUID()}.${ext}`;
       const { error: uploadError } = await uploadMedia(path, file);
       if (uploadError) { button.disabled = false; msg.textContent = `No se pudo subir el archivo: ${uploadError.message}`; return; }
       const onlyClose = form.elements.visibility.value === 'close';
-      const row = { user_id: ctx.user.id, module_key: form.elements.module_key.value, media_path: path, media_type: file.type.startsWith('video/') ? 'video' : 'image', caption: form.elements.caption.value.trim(), ...(onlyClose ? { visibility: 'close' } : {}) };
+      const row = { user_id: ctx.user.id, module_key: form.elements.module_key.value, media_path: path, media_type: 'image', caption: form.elements.caption.value.trim(), ...(onlyClose ? { visibility: 'close' } : {}) };
       const { error: postError } = await createPost(row);
       if (postError) { await removeMedia([path]); button.disabled = false; msg.textContent = `No se publicó: ${postError.message}`; return; }
       notify(onlyClose ? 'Compartido con tus mejores amigos.' : 'Publicación compartida con tus amigos.', 'success'); close();

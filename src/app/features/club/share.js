@@ -10,7 +10,8 @@ import { EFFORT_LABEL, compactRoute } from '../../ui/share-section.js';
 import { ICON } from '../../core/icons.js';
 import { esc, $ } from '../../core/dom.js';
 import { avatarSrc } from '../../core/avatar.js';
-import { removeMedia, signedMediaUrl } from '../../core/media/data.js';
+import { signedMediaUrl } from '../../core/media/data.js';
+import { removeUnusedPhotos } from '../../core/share/data.js';
 import { acceptedFriendPairs, activitiesByIds, activityComments, activityLikes, addActivityComment, deleteActivityComment, deleteSharedActivity, likeActivity, sharedActivitiesBy, unlikeActivity } from './data.js';
 import { commentLikes as dbCommentLikes, likeComment, unlikeComment } from '../../core/social/data.js';
 import { profileDirectory } from '../../core/profile/data.js';
@@ -186,7 +187,7 @@ export async function renderSharedFeed(box, ctx) {
       const remove = async () => {
       const { error: err } = await deleteSharedActivity(a.id);
       if (err) { notify(err.message); return; }
-      const removed = a.photos || []; if (removed.length) await removeMedia(removed);
+      await removeUnusedPhotos(a.photos || []); // la foto puede ser la misma de la carrera o del perfil
       card.remove(); notify('Actividad quitada.', 'success');
       };
       const pic = (photos.get(a.id) || []).find(Boolean);
