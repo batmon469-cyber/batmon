@@ -2,7 +2,9 @@ import { mountRunCoach } from '../../ui/coach.js';
 import { openShredder } from '../../ui/shredder.js';
 import { RUN_TYPE, paceStr, today, fmt, notify, confirmDialog, closeButton, num, DISC } from '../../core/common.js';
 import { backButton } from '../../ui/back-button.js';
-import { createRunningTracker } from './running-tracker.js';
+import { createRunningTracker, signalHint } from './running-tracker.js';
+import { decorateEditForm, publishEdited } from './run-publish.js';
+import { bestSplit, elevationGain, routeSegments, splitRuns } from './run-metrics.js';
 import { thumbSvg, getPlannedRoute, activityRoute, setPlannedRoute, matchLiveRoute, findRouteMatches, coverage } from '../../core/route-tools.js';
 import { saveRouteToLibrary, mountMyRoutes } from './my-routes.js';
 import { routeSummary, openRoutePicker } from '../../ui/route-picker.js';
@@ -38,28 +40,21 @@ const durationOf = (activity) => Number(activity.duration_seconds) || Math.round
 
 function readPreferences(userId) {
 
-  try { return { unit: 'km', announce: true, voice: false, wakeLock: false, showMap: true, ...(JSON.parse(localStorage.getItem(preferenceKey(userId))) || {}) }; }
+  try { return { unit: 'km', announce: true, voice: false, wakeLock: true, showMap: true, ...(JSON.parse(localStorage.getItem(preferenceKey(userId))) || {}) }; }
 
-  catch { return { unit: 'km', announce: true, voice: false, wakeLock: false, showMap: true }; }
+  catch { return { unit: 'km', announce: true, voice: false, wakeLock: true, showMap: true }; }
 
 }
 
 function savePreferences(userId, prefs) { localStorage.setItem(preferenceKey(userId), JSON.stringify(prefs)); }
 
 function manualPace(row) { return kmPace(row.distance_km, durationOf(row)/60); }
+const parseDuration = (value) => { const p = String(value).trim().split(':').map(Number); if (p.some((x) => !Number.isFinite(x))) return 0; return p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : p.length === 2 ? p[0] * 60 + p[1] : 0; };
+// Con teclado de texto: el numérico del teléfono no trae los dos puntos de «0:30:00».
+const durationField = (value) => `<label>Duración (h:mm:ss)<input name="duration" type="text" inputmode="text" autocomplete="off" placeholder="0:30:00" pattern="(?:[0-9]+:)?[0-5]?[0-9]:[0-5][0-9]" required value="${value}"></label>`;
 
 // Formulario de registro manual: lo usan Running y las demás disciplinas.
-function manualFormMarkup(activity=null){return `<h2>${activity?'Editar actividad':'Registro manual'}</h2><input name="id" type="hidden" value="${esc(activity?.id||'')}"><label>Nombre<input name="activity_name" maxlength="100" value="${esc(activity?.activity_name||'')}" placeholder="Carrera matutina"></label><div class="row"><label>Fecha<input name="performed_on" type="date" max="${today()}" required value="${esc(activity?.performed_on||today())}"></label><label>Tipo<select name="run_type"><option value="">Sin especificar</option>${RUN_TYPES.map(([v,t])=>`<option value="${v}" ${activity?.run_type===v?'selected':''}>${esc(t)}</option>`).join('')}</select></label></div><div class="row"><label>Distancia (km)<input name="distance_km" type="number" min="0.01" max="999.99" step="0.01" inputmode="decimal" required ${activity?.tracking_source==='gps'?'readonly':''} value="${esc(activity?.distance_km??'')}"></label><label>Duración (h:mm:ss)<input name="duration" type="text" inputmode="numeric" placeholder="0:30:00" ${activity?.tracking_source==='gps'?'readonly':''} pattern="(?:[0-9]+:)?[0-5]?[0-9]:[0-5][0-9]" required value="${activity?.duration_min?durationLabel(durationOf(activity)):''}"></label></div><div class="row"><label>Desnivel (m)<input name="elevation_m" type="number" min="0" max="10000" step="1" value="${esc(activity?.elevation_m??'')}"></label><label>Esfuerzo (1–10)<select name="rpe"><option value="">Sin indicar</option>${[1,2,3,4,5,6,7,8,9,10].map(n=>`<option value="${n}" ${Number(activity?.rpe)===n?'selected':''}>${n}</option>`).join('')}</select></label></div><div class="row"><label>Superficie<select name="surface"><option value="">Sin especificar</option>${['Asfalto','Tierra','Pista','Montaña','Otra'].map(x=>`<option ${activity?.surface===x?'selected':''}>${x}</option>`).join('')}</select></label><label>Notas<input name="notes" maxlength="1000" value="${esc(activity?.notes||'')}"></label></div><label>Fotos (hasta 3)<input name="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple></label><p class="run-manual-pace muted" aria-live="polite">Ritmo: —</p><div class="quick-actions"><button class="btn" type="submit">${activity?'Guardar cambios':'Guardar carrera'}</button><button class="btn ghost" type="button" data-cancel-manual>Cancelar</button></div>`;}
-
-function routeSegments(activity) {
-
-  if (Array.isArray(activity?.route_segments) && activity.route_segments.length) return activity.route_segments;
-
-  if (Array.isArray(activity?.route_points) && activity.route_points.length) return [activity.route_points];
-
-  return [];
-
-}
+function manualFormMarkup(activity=null){return `<h2>${activity?'Editar actividad':'Registro manual'}</h2><input name="id" type="hidden" value="${esc(activity?.id||'')}"><label>Nombre<input name="activity_name" maxlength="100" value="${esc(activity?.activity_name||'')}" placeholder="Carrera matutina"></label><div class="row"><label>Fecha<input name="performed_on" type="date" max="${today()}" required value="${esc(activity?.performed_on||today())}"></label><label>Tipo<select name="run_type"><option value="">Sin especificar</option>${RUN_TYPES.map(([v,t])=>`<option value="${v}" ${activity?.run_type===v?'selected':''}>${esc(t)}</option>`).join('')}</select></label></div><div class="row"><label>Distancia (km)<input name="distance_km" type="number" min="0.01" max="999.99" step="0.01" inputmode="decimal" required value="${esc(activity?.distance_km??'')}"></label>${durationField(activity?.duration_min?durationLabel(durationOf(activity)):'')}</div><div class="row"><label>Desnivel (m)<input name="elevation_m" type="number" min="0" max="10000" step="1" value="${esc(activity?.elevation_m??'')}"></label><label>Esfuerzo (1–10)<select name="rpe"><option value="">Sin indicar</option>${[1,2,3,4,5,6,7,8,9,10].map(n=>`<option value="${n}" ${Number(activity?.rpe)===n?'selected':''}>${n}</option>`).join('')}</select></label></div><div class="row"><label>Superficie<select name="surface"><option value="">Sin especificar</option>${['Asfalto','Tierra','Pista','Montaña','Otra'].map(x=>`<option ${activity?.surface===x?'selected':''}>${x}</option>`).join('')}</select></label><label>Notas<input name="notes" maxlength="1000" value="${esc(activity?.notes||'')}"></label></div><label>Fotos (hasta 3)<input name="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple></label><p class="run-manual-pace muted" aria-live="polite">Ritmo: —</p><div class="quick-actions"><button class="btn" type="submit">${activity?'Guardar cambios':'Guardar carrera'}</button><button class="btn ghost" type="button" data-cancel-manual>Cancelar</button></div>`;}
 
 function routeThumbnail(activity) { return thumbSvg(routeSegments(activity), { label: 'Vista previa del recorrido GPS' }); }
 
@@ -77,7 +72,7 @@ async function uploadRunPhotos(userId, files, existing = []) {
 
     if (!['image/jpeg','image/png','image/webp'].includes(file.type)) throw new Error('Usa imágenes JPG, PNG o WebP.');
 
-    if (file.size > 8 * 1024 * 1024) throw new Error('Cada fotografía debe pesar menos de 8 MB.');
+    if (file.size > 25 * 1024 * 1024) throw new Error('Cada fotografía debe pesar menos de 25 MB.');
 
     const ext = file.name.split('.').pop().toLowerCase().replace(/[^a-z0-9]/g,'') || 'jpg';
 
@@ -92,40 +87,6 @@ async function uploadRunPhotos(userId, files, existing = []) {
   }
 
   return [...(existing || []), ...uploaded];
-
-}
-
-function splitRuns(points) {
-
-  const segments = Array.isArray(points?.[0]) ? points : [points || []];
-
-  const splits = []; let distance = 0, seconds = 0, lapDistance = 0, lapSeconds = 0, index = 1;
-
-  for (const seg of segments) for (let i = 1; i < seg.length; i++) {
-
-    const a = seg[i - 1], b = seg[i], step = distanceBetween(a,b);
-
-    const elapsed = Math.max(0, (b.at-a.at)/1000);
-
-    if (!Number.isFinite(step) || !Number.isFinite(elapsed) || step < 2 || step > 250 || elapsed <= 0) continue;
-
-    let remain = step, timeRemain = elapsed;
-
-    while (remain > 0) {
-
-      const target = 1000 - lapDistance, part = Math.min(remain, target), partTime = elapsed * part / step;
-
-      distance += part; seconds += partTime; lapDistance += part; lapSeconds += partTime; remain -= part; timeRemain -= partTime;
-
-      if (lapDistance >= 999.99) { splits.push({ km: index++, distance_m: 1000, seconds: lapSeconds }); lapDistance = 0; lapSeconds = 0; }
-
-    }
-
-  }
-
-  if (lapDistance >= 80) splits.push({ km: 'Final', distance_m: lapDistance, seconds: lapSeconds });
-
-  return { splits, distance_m: distance, moving_sec: seconds };
 
 }
 
@@ -468,8 +429,9 @@ async function renderRun(view, ctx) {
         <div class="run-paused-actions">
           <button type="button" class="run-circle-btn run-circle-btn--ghost" id="run-discard" aria-label="Descartar carrera">✕</button>
           <button type="button" class="run-circle-btn run-circle-btn--start" id="run-resume" aria-label="Reanudar carrera">►</button>
+          <button type="button" class="run-circle-btn run-circle-btn--ghost" id="run-finish" aria-label="Finalizar y guardar">■</button>
         </div>
-        <p class="msg" id="run-live-msg" aria-live="polite">Consejo: deja la pantalla encendida. Si la bloqueas, el GPS se pausa y ese tramo se estima.</p>
+        <p class="msg" id="run-live-msg" aria-live="polite">► sigue corriendo · ■ finaliza para guardar · ✕ descarta.</p>
       </section>`;
 
       shownStatus = state.status;
@@ -477,6 +439,7 @@ async function renderRun(view, ctx) {
 
       $('#run-resume', box).onclick = () => { tracker.resume(paint, showGpsError); applyWakeLock(); render(); };
       $('#run-discard', box).onclick = async () => { if (await confirmDialog('Se eliminará el borrador local de esta carrera.', 'Descartar actividad')) { applyWakeLock(); tracker.discard(); page = 'run'; render(); } };
+      $('#run-finish', box).onclick = finishRun;
 
       tracker.restore(paint, showGpsError); paint();
       return;
@@ -539,12 +502,19 @@ async function renderRun(view, ctx) {
     swipe.addEventListener('scroll', () => { const idx = Math.round(swipe.scrollLeft / Math.max(1, swipe.clientWidth)); dots.forEach((dot, i) => dot.classList.toggle('on', i === idx)); }, { passive: true });
 
     $('#run-pause', box).onclick = () => { tracker.pause(); applyWakeLock(); render(); };
-    $('#run-finish', box).onclick = async () => { if (!(await confirmDialog('Finalizar y revisar esta carrera. Todavía podrás descartarla antes de guardar.', 'Finalizar carrera'))) return; const result = tracker.finish(); applyWakeLock(); if (!result) { notify('No se pudo finalizar la carrera.'); return; } if (result.distance_km < .01) { notify('La ruta tiene menos de 10 metros válidos. Puedes descartarla o revisar los datos GPS.'); } page = 'review'; render(); };
+    $('#run-finish', box).onclick = finishRun;
     $('#run-discard', box).onclick = async () => { if (await confirmDialog('Se eliminará el borrador local de esta carrera.', 'Descartar actividad')) { applyWakeLock(); tracker.discard(); page = 'run'; render(); } };
 
     tracker.restore(paint, showGpsError); paint(); applyWakeLock();
     document.addEventListener('visibilitychange', onVisibility, { once: true });
 
+  }
+
+  async function finishRun() {
+    if (!(await confirmDialog('Finalizar y revisar esta carrera. Todavía podrás descartarla antes de guardar.', 'Finalizar carrera'))) return;
+    const result = tracker.finish(); applyWakeLock();
+    if (!result) { notify('No se pudo finalizar la carrera.'); return; }
+    page = 'review'; render();
   }
 
   let wakeLock = null;
@@ -648,6 +618,9 @@ async function renderRun(view, ctx) {
 
     write('run-live-time',durationLabel(seconds));write('run-live-distance',fmt(prefs.unit==='mi'?km*.621371:km,2));const distUnit=prefs.unit==='mi'?'mi':'km';const unitNode=$('.run-counter-unit',view);if(unitNode)unitNode.textContent=prefs.unit==='mi'?'millas':'kilómetros';write('run-live-pace',kmPace(prefs.unit==='mi'?km*.621371:km,seconds/60));write('run-gps-status',state.gps_status);write('run-live-distance2',fmt(prefs.unit==='mi'?km*.621371:km,2));write('run-live-pace2',`${kmPace(prefs.unit==='mi'?km*.621371:km,seconds/60)} min/${distUnit}`);write('run-live-distance3',fmt(prefs.unit==='mi'?km*.621371:km,2));write('run-live-time3',durationLabel(seconds));write('run-live-pace3',kmPace(prefs.unit==='mi'?km*.621371:km,seconds/60));
 
+    const live=$('#run-live-msg',view);
+    if(live&&state.status==='running'){ if(Date.now()-(state.last_fix_at||state.segment_started_at)>12000){live.textContent=signalHint(state);live.dataset.signal='1';} else if(live.dataset.signal){live.textContent='';delete live.dataset.signal;} }
+
     const acc=flat.at(-1)?.accuracy;write('run-accuracy',acc?`Precisión ${acc} m`: '');
 
     write('run-live-moving',durationLabel(state.moving_time_sec||0));
@@ -669,11 +642,9 @@ async function renderRun(view, ctx) {
 
     const pace=form.querySelector('.run-manual-pace'),dist=form.elements.distance_km,duration=form.elements.duration;
 
-    const parseDuration=(value)=>{const parts=value.split(':').map(Number);if(parts.some((x)=>!Number.isFinite(x)))return 0;if(parts.length===3)return parts[0]*3600+parts[1]*60+parts[2];if(parts.length===2)return parts[0]*60+parts[1];return 0;};
-
     const update=()=>{const sec=parseDuration(duration.value),km=Number(dist.value);pace.textContent=km>0&&sec>0?`Ritmo medio: ${kmPace(km,sec/60)}`:'Ritmo: —';};dist.oninput=duration.oninput=update;update();
 
-    form.onsubmit=async(e)=>{e.preventDefault();const sec=parseDuration(duration.value),km=Number(dist.value),date=form.elements.performed_on.value;if(!(km>0&&sec>0)||date>today()){notify('Revisa distancia, duración y fecha.');return;}const button=form.querySelector('[type="submit"]');button.disabled=true;let photos=[];let uploaded=[];const id=form.elements.id.value,old=activities.find(a=>a.id===id);try{photos=await uploadRunPhotos(userId,form.elements.photos.files,old?.activity_photos||[]);uploaded=photos.filter(path=>!(old?.activity_photos||[]).includes(path));const row={discipline:'running',tracking_source:old?.tracking_source||'manual',performed_on:date,distance_km:old?.tracking_source==='gps'?old.distance_km:km,duration_min:old?.tracking_source==='gps'?old.duration_min:Math.max(.1,Number((sec/60).toFixed(1))),duration_seconds:old?.tracking_source==='gps'?old.duration_seconds||Math.round(old.duration_min*60):sec,started_at:old?.started_at||null,moving_time_sec:old?.moving_time_sec??null,activity_name:form.elements.activity_name.value.trim()||'Running',run_type:form.elements.run_type.value||null,elevation_m:num(form.elements.elevation_m.value),rpe:num(form.elements.rpe.value),surface:form.elements.surface.value||null,notes:form.elements.notes.value.trim()||null,route_points:old?.tracking_source==='gps'?old.route_points:[],route_segments:old?.tracking_source==='gps'?old.route_segments:[],split_data:old?.tracking_source==='gps'?old.split_data:[],activity_photos:photos};const response=id?await updateActivity(row, id, userId):await createActivity(row);if(response.error)throw new Error(response.error.message);}catch(saveError){if(uploaded.length)await removeMedia(uploaded);button.disabled=false;let msg=form.querySelector('.msg');if(!msg){msg=document.createElement('p');msg.className='msg';form.append(msg);}msg.textContent=`No se guardó: ${saveError.message}`;return;}form.closest('dialog')?.close();notify(id?'Actividad actualizada.':'Carrera guardada.','success');await refreshActivities();page='history';render();};
+    form.onsubmit=async(e)=>{e.preventDefault();const sec=parseDuration(duration.value),km=Number(dist.value),date=form.elements.performed_on.value;if(!(km>0&&sec>0)||date>today()){notify('Revisa distancia, duración y fecha.');return;}const button=form.querySelector('[type="submit"]');button.disabled=true;let photos=[],shared=null;let uploaded=[];const id=form.elements.id.value,old=activities.find(a=>a.id===id);try{photos=await uploadRunPhotos(userId,form.elements.photos.files,old?.activity_photos||[]);uploaded=photos.filter(path=>!(old?.activity_photos||[]).includes(path));const row={discipline:'running',tracking_source:old?.tracking_source||'manual',performed_on:date,distance_km:km,duration_min:Math.max(.1,Number((sec/60).toFixed(1))),duration_seconds:sec,started_at:old?.started_at||null,moving_time_sec:old?.moving_time_sec??null,activity_name:form.elements.activity_name.value.trim()||'Running',run_type:form.elements.run_type.value||null,elevation_m:num(form.elements.elevation_m.value),rpe:num(form.elements.rpe.value),surface:form.elements.surface.value||null,notes:form.elements.notes.value.trim()||null,route_points:old?.tracking_source==='gps'?old.route_points:[],route_segments:old?.tracking_source==='gps'?old.route_segments:[],split_data:old?.tracking_source==='gps'?old.split_data:[],activity_photos:photos};const response=id?await updateActivity(row, id, userId):await createActivity(row);if(response.error)throw new Error(response.error.message);if(id&&form.querySelector('[data-run-publish]'))shared=await publishEdited(form,{userId,id,row,route:routeSegments(old),previous:activities.filter(a=>a.id!==id)});}catch(saveError){if(uploaded.length)await removeMedia(uploaded);button.disabled=false;let msg=form.querySelector('.msg');if(!msg){msg=document.createElement('p');msg.className='msg';form.append(msg);}msg.textContent=`No se guardó: ${saveError.message}`;return;}form.closest('dialog')?.close();if(shared?.error)notify(`Cambios guardados, pero no se pudo publicar: ${shared.error.message}`,'error');else notify(shared?.published?'Cambios guardados y publicados en el club.':id?'Actividad actualizada.':'Carrera guardada.','success');await refreshActivities();page='history';render();};
 
     form.querySelector('[data-cancel-manual]').onclick=()=>{const dialog=form.closest('dialog');if(dialog)dialog.close();else form.hidden=true;};
 
@@ -687,9 +658,9 @@ async function renderRun(view, ctx) {
 
     const result=tracker.finish(), metrics=splitRuns(result.route_segments), km=Number(result.distance_km.toFixed(2));
 
-    const fastestSplit=metrics.splits.filter(s=>s.km!=='Final').sort((a,b)=>a.seconds-b.seconds)[0];const elevation=elevationGain(result.route_segments),tooShort=km<.01;
+    const fastestSplit=metrics.splits.filter(s=>s.km!=='Final').sort((a,b)=>a.seconds-b.seconds)[0];const elevation=elevationGain(result.route_segments),noKm=km<.01;
 
-    box.innerHTML=`<section class="run-review"><div class="run-review__intro"><span class="run-live__label">REVISIÓN · GPS</span><p>Comprueba los resultados y añade los detalles que quieras antes de guardar.</p>${tooShort?'<p class="card warn">La distancia válida aún no alcanza 0,01 km. Vuelve a Correr y reanuda para registrar más recorrido.</p>':''}<p>${esc(localDate(result.started_at))} · ${new Intl.DateTimeFormat('es-BO',{hour:'2-digit',minute:'2-digit'}).format(new Date(result.started_at))} · GPS</p></div><div id="run-review-extra"></div><div class="run-map-wrap"><div id="run-map-review" class="run-map run-map--review" aria-label="Recorrido GPS de la carrera"></div><button type="button" class="run-map__locate" id="review-center">Centrar recorrido</button></div><div class="run-review-stats"><article class="card"><b>${fmt(km,2)} km</b><span>Distancia</span></article><article class="card"><b>${durationLabel(result.duration_sec)}</b><span>Tiempo total</span></article><article class="card"><b>${durationLabel(metrics.moving_sec)}</b><span>En movimiento*</span></article><article class="card"><b>${kmPace(km,result.duration_sec/60)}</b><span>Ritmo medio</span></article><article class="card"><b>${fastestSplit?`${durationLabel(fastestSplit.seconds)}`:'—'}</b><span>Mejor parcial de 1 km</span></article><article class="card"><b>${elevation??'—'}${elevation===null?'':' m'}</b><span>Desnivel positivo GPS</span></article></div>${metrics.splits.length?`<details class="card run-splits"><summary>Parciales (${metrics.splits.length})</summary>${metrics.splits.map(s=>`<div><span>${s.km==='Final'?'Tramo final':`Km ${s.km}`}</span><b>${durationLabel(s.seconds)}</b><small>${kmPace(s.distance_m/1000,s.seconds/60)}</small></div>`).join('')}</details>`:''}<form id="run-review-form" class="card run-review-form"><label>Nombre de actividad<input name="activity_name" maxlength="100" placeholder="Carrera matutina" value=""></label><div class="row"><label>Tipo<select name="run_type"><option value="">Sin especificar</option>${RUN_TYPES.map(([v,t])=>`<option value="${v}">${esc(t)}</option>`).join('')}</select></label><label>Esfuerzo (1–10)<select name="rpe"><option value="">Sin indicar</option>${[1,2,3,4,5,6,7,8,9,10].map(n=>`<option value="${n}">${n}</option>`).join('')}</select></label></div><label>Superficie · opcional<select name="surface"><option value="">Sin especificar</option>${['Asfalto','Tierra','Pista','Montaña','Otra'].map(x=>`<option>${x}</option>`).join('')}</select></label><label>Notas personales<textarea name="notes" rows="3" maxlength="1000" placeholder="¿Cómo te sentiste?"></textarea></label><label>Fotos o video · opcional, hasta 3<input name="photos" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime" multiple></label>${sessionMediaMarkup(ctx,'running',{reuse:true})}${shareSectionMarkup({titlePlaceholder:'Carrera de mañana'})}<p class="muted">* Tiempo en movimiento estimado a partir de los intervalos GPS. Privada por defecto.</p><p class="msg" id="review-msg" aria-live="polite"></p><div class="run-review-actions"><button class="btn" type="submit" id="review-save" ${tooShort?'disabled':''}>Guardar actividad</button><button class="btn ghost" type="button" id="review-back">Volver a revisar</button><button class="link" type="button" id="review-discard">Descartar carrera</button></div></form></section>`;
+    box.innerHTML=`<section class="run-review"><div class="run-review__intro"><span class="run-live__label">REVISIÓN · GPS</span><p>Comprueba los resultados y añade los detalles que quieras antes de guardar.</p>${noKm?'<p class="card warn">El GPS no registró distancia. Escribe abajo los kilómetros que hiciste y guarda: tu tiempo y la fecha ya están.</p>':''}${result.recovered_m?`<p class="card warn">Se recuperaron ${result.recovered_m} m que estaban guardados en el teléfono. Revisa la distancia antes de guardar.</p>`:''}<p>${esc(localDate(result.started_at))} · ${new Intl.DateTimeFormat('es-BO',{hour:'2-digit',minute:'2-digit'}).format(new Date(result.started_at))} · GPS</p></div><div id="run-review-extra"></div><div class="run-map-wrap"><div id="run-map-review" class="run-map run-map--review" aria-label="Recorrido GPS de la carrera"></div><button type="button" class="run-map__locate" id="review-center">Centrar recorrido</button></div><div class="run-review-stats"><article class="card"><b>${fmt(km,2)} km</b><span>Distancia</span></article><article class="card"><b>${durationLabel(result.duration_sec)}</b><span>Tiempo total</span></article><article class="card"><b>${durationLabel(metrics.moving_sec)}</b><span>En movimiento*</span></article><article class="card"><b>${kmPace(km,result.duration_sec/60)}</b><span>Ritmo medio</span></article><article class="card"><b>${fastestSplit?`${durationLabel(fastestSplit.seconds)}`:'—'}</b><span>Mejor parcial de 1 km</span></article><article class="card"><b>${elevation??'—'}${elevation===null?'':' m'}</b><span>Desnivel positivo GPS</span></article></div>${metrics.splits.length?`<details class="card run-splits"><summary>Parciales (${metrics.splits.length})</summary>${metrics.splits.map(s=>`<div><span>${s.km==='Final'?'Tramo final':`Km ${s.km}`}</span><b>${durationLabel(s.seconds)}</b><small>${kmPace(s.distance_m/1000,s.seconds/60)}</small></div>`).join('')}</details>`:''}<form id="run-review-form" class="card run-review-form"><div class="row"><label>Distancia (km)<input name="distance_km" type="number" min="0.01" max="999.99" step="0.01" inputmode="decimal" required value="${noKm?'':km}"></label>${durationField(durationLabel(result.duration_sec))}</div><p class="muted">Si el GPS se equivocó, corrige estos dos datos.</p><label>Nombre de actividad<input name="activity_name" maxlength="100" placeholder="Carrera matutina" value=""></label><div class="row"><label>Tipo<select name="run_type"><option value="">Sin especificar</option>${RUN_TYPES.map(([v,t])=>`<option value="${v}">${esc(t)}</option>`).join('')}</select></label><label>Esfuerzo (1–10)<select name="rpe"><option value="">Sin indicar</option>${[1,2,3,4,5,6,7,8,9,10].map(n=>`<option value="${n}">${n}</option>`).join('')}</select></label></div><label>Superficie · opcional<select name="surface"><option value="">Sin especificar</option>${['Asfalto','Tierra','Pista','Montaña','Otra'].map(x=>`<option>${x}</option>`).join('')}</select></label><label>Notas personales<textarea name="notes" rows="3" maxlength="1000" placeholder="¿Cómo te sentiste?"></textarea></label><label>Fotos o video · opcional, hasta 3<input name="photos" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime" multiple></label>${sessionMediaMarkup(ctx,'running',{reuse:true})}${shareSectionMarkup({titlePlaceholder:'Carrera de mañana'})}<p class="muted">* Tiempo en movimiento estimado a partir de los intervalos GPS. Privada por defecto.</p><p class="msg" id="review-msg" aria-live="polite"></p><div class="run-review-actions"><button class="btn" type="submit" id="review-save">Guardar actividad</button><button class="btn ghost" type="button" id="review-back">Volver a revisar</button><button class="link" type="button" id="review-discard">Descartar carrera</button></div></form></section>`;
 
     bindShareSection($('#run-review-form',box),{route:result.route_segments});
     mapController=mountMap($('#run-map-review',box),result.route_segments,{ghost:ghostPts()});
@@ -701,11 +672,9 @@ async function renderRun(view, ctx) {
 
     $('#review-discard',box).onclick=async()=>{if(await confirmDialog('Esta carrera GPS se eliminará y no aparecerá en tu historial.','Descartar carrera')){tracker.discard();page='run';render();}};
 
-    $('#run-review-form',box).onsubmit=async(e)=>{e.preventDefault();if(saving||tooShort)return;saving=true;const button=$('#review-save',box);button.disabled=true;const form=e.currentTarget;let photos=[],share=null,savedRow=null,savedRowData=null;try{photos=await uploadRunPhotos(userId,Array.from(form.elements.photos.files).filter(f=>f.type.startsWith('image/')));const row={discipline:'running',performed_on:localDate(result.started_at),distance_km:km,duration_min:Math.max(.1,Number((result.duration_sec/60).toFixed(1))),duration_seconds:result.duration_sec,activity_name:form.elements.activity_name.value.trim()||'Carrera GPS',run_type:form.elements.run_type.value||null,rpe:num(form.elements.rpe.value),surface:form.elements.surface.value||null,notes:form.elements.notes.value.trim()||null,route_points:result.route_points,route_segments:result.route_segments,split_data:metrics.splits,moving_time_sec:Math.round(metrics.moving_sec),started_at:new Date(result.started_at).toISOString(),activity_photos:photos,tracking_source:'gps'};share=readShare(form,row.activity_name);savedRowData=row;const {data:inserted,error:saveError}=await createActivityReturningId(row);savedRow=inserted;if(saveError){if(photos.length)await removeMedia(photos);throw new Error(saveError.message);}}catch(saveError){saving=false;button.disabled=false;$('#review-msg',box).textContent=`No se guardó. Tu borrador se conserva para reintentar: ${saveError.message}`;return;}let shareError=null;if(share){const stats={distance_km:km,duration_sec:result.duration_sec,elevation_m:elevation,moving_sec:Math.round(metrics.moving_sec),logros:activityLogros({kind:'running',distanceKm:km,durationMin:result.duration_sec/60,previous:activities})};({error:shareError}=await publishShare(userId,{kind:'running',sourceId:savedRow?.id,performedOn:savedRowData.performed_on,stats,route:result.route_segments,share}));}let mediaError=null;try{({error:mediaError}=await saveSessionMedia(ctx,readSessionMedia(form),{kind:'running',ref:savedRow?.id}));}catch(mediaFail){mediaError=mediaFail;}if(mediaError)notify(`Carrera guardada, pero la foto de la sesión no se subió: ${mediaError.message}`);tracker.discard();await refreshActivities();if(share&&!shareError){notify('Carrera guardada y compartida.','success');saving=false;page='feed';render();offerShareImage(shareRun(savedRowData),userId);return;}notify(shareError?`Carrera guardada, pero no se pudo compartir: ${shareError.message}`:'Carrera guardada.',shareError?'error':'success');saving=false;page='history';render();offerShareImage(shareRun(savedRowData),userId);};
+    $('#run-review-form',box).onsubmit=async(e)=>{e.preventDefault();if(saving)return;const form=e.currentTarget,finalKm=Number(Number(form.elements.distance_km.value).toFixed(2)),finalSec=parseDuration(form.elements.duration.value);if(!(finalKm>0&&finalKm<1000&&finalSec>0&&finalSec<299900)){$('#review-msg',box).textContent='Revisa la distancia y la duración (por ejemplo 0:30:00).';return;}saving=true;const button=$('#review-save',box);button.disabled=true;let photos=[],photoError=null,share=null,savedRow=null,savedRowData=null;try{try{photos=await uploadRunPhotos(userId,Array.from(form.elements.photos.files).filter(f=>f.type.startsWith('image/')));}catch(photoFail){photoError=photoFail;}const row={discipline:'running',performed_on:localDate(result.started_at),distance_km:finalKm,duration_min:Math.max(.1,Number((finalSec/60).toFixed(1))),duration_seconds:finalSec,activity_name:form.elements.activity_name.value.trim()||'Carrera GPS',run_type:form.elements.run_type.value||null,rpe:num(form.elements.rpe.value),surface:form.elements.surface.value||null,notes:form.elements.notes.value.trim()||null,route_points:result.route_points,route_segments:result.route_segments,split_data:metrics.splits,moving_time_sec:Math.round(metrics.moving_sec),started_at:new Date(result.started_at).toISOString(),activity_photos:photos,tracking_source:'gps'};share=readShare(form,row.activity_name);savedRowData=row;const {data:inserted,error:saveError}=await createActivityReturningId(row);savedRow=inserted;if(saveError){if(photos.length)await removeMedia(photos);throw new Error(saveError.message);}}catch(saveError){saving=false;button.disabled=false;$('#review-msg',box).textContent=`No se guardó. Tu borrador se conserva para reintentar: ${saveError.message}`;return;}let shareError=null;if(share){const stats={distance_km:finalKm,duration_sec:finalSec,elevation_m:elevation,moving_sec:Math.round(metrics.moving_sec),logros:activityLogros({kind:'running',distanceKm:finalKm,durationMin:finalSec/60,previous:activities})};({error:shareError}=await publishShare(userId,{kind:'running',sourceId:savedRow?.id,performedOn:savedRowData.performed_on,stats,route:result.route_segments,share}));}let mediaError=null;try{({error:mediaError}=await saveSessionMedia(ctx,readSessionMedia(form),{kind:'running',ref:savedRow?.id}));}catch(mediaFail){mediaError=mediaFail;}if(mediaError)notify(`Carrera guardada, pero la foto de la sesión no se subió: ${mediaError.message}`);if(photoError)notify(`Carrera guardada sin las fotos: ${photoError.message}. Puedes añadirlas en «Editar».`,'error');tracker.discard();await refreshActivities();const editSaved=()=>{const saved=activities.find(a=>a.id===savedRow?.id);if(saved){page='history';render();openDetail(saved,$('#run-page-content',view),true);}};if(share&&!shareError){notify('Carrera guardada y compartida.','success');saving=false;page='history';render();offerShareImage(shareRun(savedRowData),userId,editSaved);return;}notify(shareError?`Carrera guardada, pero no se pudo compartir: ${shareError.message}`:'Carrera guardada.',shareError?'error':'success');saving=false;page='history';render();offerShareImage(shareRun(savedRowData),userId,editSaved);};
 
   }
-
-  function elevationGain(segments){const groups=Array.isArray(segments?.[0])?segments:[segments||[]];let samples=0,total=0;for(const segment of groups)for(let i=1;i<segment.length;i++){const before=segment[i-1].elevation,after=segment[i].elevation;if(!Number.isFinite(before)||!Number.isFinite(after))continue;samples++;const rise=after-before;if(rise>1&&rise<20)total+=rise;}return samples>=5?Math.round(total):null;}
 
   function renderProgress(box){
 
@@ -723,8 +692,6 @@ async function renderRun(view, ctx) {
     box.querySelectorAll('[data-week]').forEach(b=>b.onclick=()=>{selectedWeek=selectedWeek===b.dataset.week?'':b.dataset.week;renderProgress(box);});
 
   }
-
-  function bestSplit(list, targetKm){let best=null;for(const activity of list){for(const segment of routeSegments(activity)){if(segment.length<2)continue;const distances=[0];for(let i=1;i<segment.length;i++){const step=distanceBetween(segment[i-1],segment[i]),sec=(segment[i].at-segment[i-1].at)/1000;distances.push(distances.at(-1)+(step>=2&&step<=250&&sec>0&&step/sec<=12?step:0));}for(let i=0;i<segment.length;i++){const target=distances[i]+targetKm*1000;let j=i+1;while(j<segment.length&&distances[j]<target)j++;if(j>=segment.length)continue;const span=distances[j]-distances[j-1];if(span<=0)continue;const fraction=(target-distances[j-1])/span,endAt=segment[j-1].at+(segment[j].at-segment[j-1].at)*fraction,seconds=(endAt-segment[i].at)/1000;if(seconds>0&&(!best||seconds<best.seconds))best={seconds,date:activity.performed_on};}}}return best;}
 
   // datos de una carrera para la imagen de «Compartir»
   const shareRun=(a)=>({name:a.activity_name,date:a.performed_on,distanceKm:a.distance_km,durationSec:durationOf(a),elevation:a.elevation_m??elevationGain(routeSegments(a)),segments:routeSegments(a),photos:a.activity_photos});
@@ -748,19 +715,21 @@ async function renderRun(view, ctx) {
 
   }
 
-  async function openDetail(activity,box){
+  async function openDetail(activity,box,startEditing=false){
 
     const dialog=$('#run-detail',box),content=$('#run-detail-content',dialog),route=routeSegments(activity),splits=activity.split_data||[];const photoUrls=await Promise.all((activity.activity_photos||[]).map(async path=>{const {data}=await signedMediaUrl(path, 1800);return data?.signedUrl||'';}));
 
-    content.innerHTML=`<div class="run-detail-sheet">${closeButton('id="detail-close"', 'run-detail-close')}<header><span class="run-live__label">${activity.tracking_source==='gps'?'CARRERA GPS':'REGISTRO MANUAL'}</span><h2>${esc(activity.activity_name||'Running')}</h2><p>${esc(activity.performed_on)} · ${esc(RUN_TYPE[activity.run_type]||'Carrera')}</p></header>${route.length?'<div id="run-map-detail" class="run-map run-map--detail"></div>':'<div class="card run-detail-no-map">Registro manual · no hay recorrido GPS asociado.</div>'}<div class="run-review-stats"><article class="card"><b>${fmt(activity.distance_km)} km</b><span>Distancia</span></article><article class="card"><b>${durationLabel(durationOf(activity))}</b><span>Duración</span></article><article class="card"><b>${manualPace(activity)}</b><span>Ritmo medio</span></article><article class="card"><b>${activity.elevation_m??'—'}${activity.elevation_m?' m':''}</b><span>Desnivel</span></article></div><button type="button" class="btn" id="detail-image">Compartir en Instagram</button>${photoUrls.some(Boolean)?`<div class="run-photo-grid">${photoUrls.filter(Boolean).map(src=>`<img src="${esc(src)}" alt="Foto de la actividad" loading="lazy">`).join('')}</div>`:''}${splits.length?`<details class="card run-splits" open><summary>Parciales</summary>${splits.map(s=>`<div><span>${s.km==='Final'?'Tramo final':`Km ${s.km}`}</span><b>${durationLabel(s.seconds)}</b><small>${kmPace(s.distance_m/1000,s.seconds/60)}</small></div>`).join('')}</details>`:''}<div class="card run-detail-info"><p>Esfuerzo percibido: <b>${activity.rpe||'—'}</b></p><p>Superficie: <b>${esc(activity.surface||'—')}</b></p><p>${esc(activity.notes||'Sin notas personales.')}</p></div><details class="run-action-menu"><summary>Acciones</summary><div><button class="btn ghost" id="detail-edit">Editar actividad</button><button class="btn ghost icon-del" id="detail-delete" type="button" aria-label="Eliminar actividad" title="Eliminar"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="tr-lid"><path d="M4 6.5h16"/><path d="M9.5 6.5V4.25h5V6.5"/></g><path d="M6.2 6.5l.9 13.25h9.8l.9-13.25"/><path d="M10.25 10.5v5.5M13.75 10.5v5.5"/></svg></button></div><p class="muted">Las actividades se mantienen privadas. La publicación voluntaria en la comunidad no está disponible desde Running todavía.</p></details></div>`;
+    content.innerHTML=`<div class="run-detail-sheet">${closeButton('id="detail-close"', 'run-detail-close')}<header><span class="run-live__label">${activity.tracking_source==='gps'?'CARRERA GPS':'REGISTRO MANUAL'}</span><h2>${esc(activity.activity_name||'Running')}</h2><p>${esc(activity.performed_on)} · ${esc(RUN_TYPE[activity.run_type]||'Carrera')}</p></header>${route.length?'<div id="run-map-detail" class="run-map run-map--detail"></div>':'<div class="card run-detail-no-map">Registro manual · no hay recorrido GPS asociado.</div>'}<div class="run-review-stats"><article class="card"><b>${fmt(activity.distance_km)} km</b><span>Distancia</span></article><article class="card"><b>${durationLabel(durationOf(activity))}</b><span>Duración</span></article><article class="card"><b>${manualPace(activity)}</b><span>Ritmo medio</span></article><article class="card"><b>${activity.elevation_m??'—'}${activity.elevation_m?' m':''}</b><span>Desnivel</span></article></div><div class="quick-actions"><button type="button" class="btn" id="detail-edit">Editar y publicar</button><button type="button" class="btn ghost" id="detail-image">Crear y descargar foto</button></div>${photoUrls.some(Boolean)?`<div class="run-photo-grid">${photoUrls.filter(Boolean).map(src=>`<img src="${esc(src)}" alt="Foto de la actividad" loading="lazy">`).join('')}</div>`:''}${splits.length?`<details class="card run-splits" open><summary>Parciales</summary>${splits.map(s=>`<div><span>${s.km==='Final'?'Tramo final':`Km ${s.km}`}</span><b>${durationLabel(s.seconds)}</b><small>${kmPace(s.distance_m/1000,s.seconds/60)}</small></div>`).join('')}</details>`:''}<div class="card run-detail-info"><p>Esfuerzo percibido: <b>${activity.rpe||'—'}</b></p><p>Superficie: <b>${esc(activity.surface||'—')}</b></p><p>${esc(activity.notes||'Sin notas personales.')}</p></div><details class="run-action-menu"><summary>Acciones</summary><div><button class="btn ghost icon-del" id="detail-delete" type="button" aria-label="Eliminar actividad" title="Eliminar"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="tr-lid"><path d="M4 6.5h16"/><path d="M9.5 6.5V4.25h5V6.5"/></g><path d="M6.2 6.5l.9 13.25h9.8l.9-13.25"/><path d="M10.25 10.5v5.5M13.75 10.5v5.5"/></svg></button></div><p class="muted">Tus actividades son privadas hasta que las publiques desde «Editar y publicar».</p></details></div>`;
 
     $('#detail-close',dialog).onclick=()=>dialog.close();dialog.showModal();if(route.length)mountMap($('#run-map-detail',dialog),route);
 
     $('#detail-image',dialog).onclick=()=>{dialog.close();openShareImage(shareRun(activity),userId);};
 
-    $('#detail-edit',dialog).onclick=()=>{const form=document.createElement('form');form.className='run-detail-sheet';form.id='manual-edit';form.innerHTML=manualFormMarkup(activity);content.replaceChildren(form);bindManual(form,activity);};
+    $('#detail-edit',dialog).onclick=()=>{const form=document.createElement('form');form.className='run-detail-sheet';form.id='manual-edit';form.innerHTML=manualFormMarkup(activity);content.replaceChildren(form);bindManual(form,activity);decorateEditForm(form,{route:routeSegments(activity),onImage:()=>{dialog.close();openShareImage(shareRun(activity),userId);}});};
 
     $('#detail-delete',dialog).onclick=()=>{dialog.close();openShredder({name:'actividad',image:photoUrls.find(Boolean)||'',points:(routeSegments(activity)[0]||[]).map(p=>[+p.lat,+p.lon]),onCommit:async()=>{const {error:deleteError}=await deleteActivity(activity.id, userId);if(deleteError){notify(`No se pudo eliminar: ${deleteError.message}`);return;}if(activity.activity_photos?.length){const {error:storageError}=await removeMedia(activity.activity_photos);if(storageError)notify('Actividad borrada; no se pudieron eliminar sus fotos almacenadas.');}await refreshActivities();renderHistory(box);notify('Actividad eliminada.','success');}});};
+
+    if(startEditing)$('#detail-edit',dialog).click();   // al final: editar reemplaza los botones de arriba
 
   }
 

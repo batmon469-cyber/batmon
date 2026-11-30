@@ -240,11 +240,13 @@ export function openShareImage(run, userId) {
 }
 
 /** Pregunta, al terminar de guardar una carrera, si quiere crear su imagen. */
-export function offerShareImage(run, userId) {
+export function offerShareImage(run, userId, onEdit) {
   const modal = openOverlay(`<section class="sheet" role="dialog" aria-modal="true" aria-label="Compartir carrera">
     <div class="sheet-h"><b>¡Carrera guardada!</b>${closeButton()}</div>
     <p>Crea una imagen con tu foto, tus datos y tu ruta para subirla a Instagram.</p>
-    <button type="button" class="btn" data-create>Crear imagen</button>
+    <button type="button" class="btn" data-create>Crear y descargar foto</button>
+    ${onEdit ? '<button type="button" class="btn ghost" data-edit-run>Editar o publicar</button>' : ''}
   </section>`);
   $('[data-create]', modal).onclick = () => { modal.remove(); openShareImage(run, userId); };
+  if (onEdit) $('[data-edit-run]', modal).onclick = () => { modal.remove(); onEdit(); };
 }

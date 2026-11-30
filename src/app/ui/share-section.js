@@ -83,7 +83,7 @@ async function uploadSharePhotos(userId, files) {
   const out = [];
   for (const [i, file] of files.entries()) {
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) throw new Error('Usa imágenes JPG, PNG o WebP.');
-    if (file.size > 8 * 1024 * 1024) throw new Error('Cada foto debe pesar menos de 8 MB.');
+    if (file.size > 25 * 1024 * 1024) throw new Error('Cada foto debe pesar menos de 25 MB.');
     const ext = file.name.split('.').pop().toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
     const path = `${userId}/shared-${Date.now()}-${i}.${ext}`;
     const { error } = await uploadPhoto(path, file);
