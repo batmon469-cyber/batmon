@@ -7,6 +7,8 @@ const AUTO_PAUSE_MS = 180000;   // sin moverte 3 min con GPS activo -> pausa aut
 const AUTO_RESUME_M = 15;       // al moverte esto, se reanuda sola
 const FORGOT_MS = 600000;       // al finalizar, más de 10 min quieto -> se recorta (olvidaste pausar)
 const MIN_STEP_M = 2;
+// Seis decimales son unos 10 cm: más cifras solo ocupan sitio en la base de datos.
+const compactPoint = (p) => ({ ...p, lat: +p.lat.toFixed(6), lon: +p.lon.toFixed(6), ...(Number.isFinite(p.elevation) ? { elevation: +p.elevation.toFixed(1) } : {}) });
 const MAX_SPEED_MPS = 12;
 const MAX_DURATION_S = 299900;  // tope que admite la base de datos (menos de 5000 min)
 const FORGOT_GAP_MS = 1800000;  // media hora sin lecturas y en el mismo sitio: no estabas corriendo
@@ -259,8 +261,8 @@ export function createRunningTracker(userId) {
       state.elapsed_before_pause = Math.max(1, elapsedSeconds() - trimmed); state.trimmed_sec = trimmed;
     }
     state.status = 'finished'; state.auto_paused = false; stopWatch(); stopClock(); save();
-    const routeSegments = (state.segments || []).filter((segment) => segment.length);
-    return { duration_sec: Math.min(MAX_DURATION_S, Math.max(1, elapsedSeconds())), recovered_m: state.recovered_m || 0, moving_time_sec:Math.round(state.moving_time_sec||0), distance_km: distanceKm(), route_points: routeSegments.flat(), route_segments: routeSegments, started_at: state.started_at, gap_count: state.gap_count || 0, estimated_m: Math.round(state.est_m || 0), trimmed_sec: state.trimmed_sec || 0 };
+    const routeSegments = (state.segments || []).filter((segment) => segment.length).map((segment) => segment.map(compactPoint));
+    return { duration_sec: Math.min(MAX_DURATION_S, Math.max(1, elapsedSeconds())), recovered_m: state.recovered_m || 0, moving_time_sec:Math.round(state.moving_time_sec||0), distance_km: distanceKm(), route_segments: routeSegments, started_at: state.started_at, gap_count: state.gap_count || 0, estimated_m: Math.round(state.est_m || 0), trimmed_sec: state.trimmed_sec || 0 };
   }
   function returnToPause() { if (state?.status === 'finished') { state.status = 'paused'; state.gps_status = 'Carrera pausada; revisa y reanuda para continuar.'; save(); } }
   return { get state() { return state; }, elapsedSeconds, distanceKm, points, start, refresh, restore, pause, resume, finish, returnToPause, discard };

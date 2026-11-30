@@ -3,27 +3,19 @@ import './app.css';
 import { initDropdowns } from './core/dropdown.js';
 import { decorateBackButton } from './ui/back-button.js';
 import { showDelayedLoading, monthStart, today, notify } from './core/common.js';
-import { renderRunning } from './features/running/ui.js';
-import { renderPlyo } from './features/plyo/ui.js';
-import { renderTraining } from './features/training/training.js';
-import { renderCommunity } from './features/club/community.js';
-import { renderEventPage, renderChallengePage } from './features/club/club-pages.js';
+import { lazy } from './core/lazy.js';
 import { hasMemberIdentity, showProfileSetup, enablePasswordToggles, showLogin } from './features/auth/auth.js';
-import { renderPublicProfile } from './features/profile/profile-ui.js';
 import { autoEnhanceFileInputs } from './ui/upload-field.js';
 import { view, setCtx, ctx } from './shell/state.js';
 import { applyTheme } from './features/profile/theme.js';
 import { TABS, TRAINING_MODULES } from './config/navigation.js';
 import { renderTrainingHub } from './features/training/hub.js';
-import { renderMembership } from './features/membership/membership.js';
 import { renderHome } from './features/home/home.js';
-import { renderProfile } from './features/profile/own-profile.js';
 import { showNewPassword } from './features/auth/new-password.js';
 import { syncGoogleAvatar } from './core/avatar.js';
 import { $, esc } from './core/dom.js';
 import { registerScreens } from './core/router.js';
 import { hasFreeAccess, membershipState } from './core/membership/rules.js';
-import { renderNotifications } from './features/notifications/notifications.js';
 import { membershipRows, onAuthChange, signOut } from './core/session/data.js';
 import { appStatus, isSuperAdmin } from './core/billing/data.js';
 import { startBillingWatch } from './ui/billing-watch.js'; // trae también ui/billing.css
@@ -34,6 +26,19 @@ import { getSession } from './core/session/data.js';
 import { hasActiveRun } from './features/running/running-tracker.js';
 import { flushPending } from './features/running/run-outbox.js';
 import { profileById } from './core/profile/data.js';
+
+// Inicio y acceso van en la descarga inicial; el resto llega al abrirlo.
+const runningScreen = () => import('./features/running/ui.js');
+const renderRunning = lazy(runningScreen, 'renderRunning');
+const renderPlyo = lazy(() => import('./features/plyo/ui.js'), 'renderPlyo');
+const renderTraining = lazy(() => import('./features/training/training.js'), 'renderTraining');
+const renderCommunity = lazy(() => import('./features/club/community.js'), 'renderCommunity');
+const renderEventPage = lazy(() => import('./features/club/club-pages.js'), 'renderEventPage');
+const renderChallengePage = lazy(() => import('./features/club/club-pages.js'), 'renderChallengePage');
+const renderPublicProfile = lazy(() => import('./features/profile/profile-ui.js'), 'renderPublicProfile');
+const renderProfile = lazy(() => import('./features/profile/own-profile.js'), 'renderProfile');
+const renderMembership = lazy(() => import('./features/membership/membership.js'), 'renderMembership');
+const renderNotifications = lazy(() => import('./features/notifications/notifications.js'), 'renderNotifications');
 
 // Pantallas que una función puede pedir a otra.
 registerScreens({ profile: renderProfile, notifications: renderNotifications, membership: renderMembership });
@@ -94,7 +99,8 @@ async function boot(user) {
   openLiveRun(user.id, modules.running);
   route();
   watch();
-  keepForOffline();
+  // Running se descarga por adelantado para que se pueda correr aunque después no haya servidor.
+  (modules.running ? runningScreen() : Promise.resolve()).then(keepForOffline).catch(() => {});
   flushPending(user.id);
   } catch (error) {
     stopLoading();
@@ -151,7 +157,7 @@ new MutationObserver(() => { if (moduleBack && view.firstElementChild !== module
 
 function route() {
   if (!ctx) return;
-  if (ctx.offline) { Promise.resolve().then(() => renderRunning(view, ctx, 'running')); return; }
+  if (ctx.offline) { renderRunning(view, ctx, 'running').catch((e) => showLoadError(view, 'Running', e)); return; }
   if (location.hash.slice(1) !== 'running') document.body.classList.remove('run-takeover');
   moduleBack = null;
   const rawHash = (location.hash.slice(1) || 'inicio');
@@ -161,7 +167,7 @@ function route() {
     document.querySelectorAll('#tabs a').forEach((a) => { const on = a.getAttribute('href') === '#' + origin; a.classList.toggle('on', on); a.setAttribute('aria-current', on ? 'page' : 'false'); });
     const stop = showDelayedLoading(view);
     window.scrollTo(0, 0);
-    Promise.resolve().then(() => (pageMatch[1] === 'evento' ? renderEventPage : pageMatch[1] === 'perfil' ? renderPublicProfile : renderChallengePage)(view, ctx, pageMatch[2])).then(stop);
+    Promise.resolve().then(() => (pageMatch[1] === 'evento' ? renderEventPage : pageMatch[1] === 'perfil' ? renderPublicProfile : renderChallengePage)(view, ctx, pageMatch[2])).then(stop).catch((e) => { stop(); showLoadError(view, 'la página', e); });
     return;
   }
   const tab = rawHash;
@@ -185,7 +191,10 @@ function route() {
   }
   const fn = { membresia: renderMembership, inicio: renderHome, club: renderCommunity, running: () => renderRunning(view, ctx, 'running'), cycling: () => renderRunning(view, ctx, 'cycling'), swimming: () => renderRunning(view, ctx, 'swimming'), plyo: renderPlyo, gym: renderTraining, perfil: renderProfile }[tab] || renderHome;
   const stopLoading=showDelayedLoading(view);
+  const asked = location.hash;
   Promise.resolve().then(()=>fn(view, ctx)).then(() => {
+    stopLoading();
+    if (location.hash !== asked) return;
     if (moduleKey && !['running', 'cycling', 'swimming'].includes(tab)) {
       const back = document.createElement('button');
       back.type = 'button';
@@ -198,7 +207,6 @@ function route() {
       moduleBack = back;
       view.prepend(back);
     }
-    stopLoading();
   }).catch((e) => { stopLoading();view.innerHTML = `<p class="msg">Error: ${esc(e.message)}</p>`; });
 }
 /* ---------------- Arranque: sesión persistente ---------------- */

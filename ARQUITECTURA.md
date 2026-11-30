@@ -105,6 +105,8 @@ const m = openSheet(`<div class="sheet-h"><b>Título</b>${closeButton()}</div> �
 - El equipo del club puede leer los datos de todos (RLS): **toda consulta «mía» lleva `.eq('user_id', …)`** y hay una prueba que lo exige.
 - Supabase corta en 1000 filas: las listas que crecen usan `core/paging.js`.
 - Fotos: se reducen antes de subir (`core/media/shrink.js`) y sus direcciones firmadas se reutilizan (`core/media/signed.js`).
+- Pantallas que se descargan al abrirlas: `core/lazy.js` (una pantalla nueva se declara así en `app.js` o `admin.js`).
+- Lecturas repetidas de la base de datos: `core/http-cache.js` (30 s; catálogo de ejercicios 10 min; cualquier cambio la vacía). Una función SQL nueva que solo lea se agrega a su lista.
 - Arranque, versión nueva y sin internet: `core/resilience.js`.
 
 ## Estilos

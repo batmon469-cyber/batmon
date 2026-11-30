@@ -132,10 +132,11 @@ export function openRoutePicker({ route = null, profile = 'foot', title = 'Marca
     const fromNominatim = async (q) => (await (await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=es&countrycodes=bo&viewbox=${vb}&q=${encodeURIComponent(q)}`)).json()).map((h) => ({ name: h.display_name.split(',').slice(0, 3).join(','), lat: +h.lat, lon: +h.lon }));
     const fromPhoton = async (q) => (await (await fetch(`https://photon.komoot.io/api/?limit=6&lat=-19.03&lon=-65.26&bbox=${AREA.west},${AREA.south},${AREA.east},${AREA.north}&q=${encodeURIComponent(q)}`)).json()).features.map((f) => ({ name: [f.properties.name, f.properties.street, f.properties.city || f.properties.county].filter(Boolean).join(', '), lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] }));
     let searchId = 0;
-    async function runSearch() {
+    // Mientras escribes solo se pregunta a Photon: Nominatim no permite autocompletar y admite 1 consulta por segundo.
+    async function runSearch(sent = false) {
       const q = searchInput.value.trim(); if (q.length < 2 || !map) { results.hidden = true; return; }
       const id = ++searchId; hint.textContent = 'Buscando…';
-      const settled = await Promise.allSettled([fromNominatim(q), fromNominatim(`${q} Sucre`), fromPhoton(`${q} Sucre`)]);
+      const settled = await Promise.allSettled([...(sent ? [fromNominatim(q)] : []), fromPhoton(`${q} Sucre`)]);
       if (id !== searchId) return;
       if (settled.every((r) => r.status === 'rejected')) { hint.textContent = 'No se pudo buscar. Revisa tu conexión.'; return; }
       const seen = new Set(), hits = settled.filter((r) => r.status === 'fulfilled').flatMap((r) => r.value).filter((h) => { const key = `${h.lat.toFixed(4)},${h.lon.toFixed(4)}`; if (!inArea(h.lat, h.lon) || seen.has(key)) return false; seen.add(key); return true; }).slice(0, 7);
@@ -146,8 +147,8 @@ export function openRoutePicker({ route = null, profile = 'foot', title = 'Marca
       results.querySelectorAll('[data-hit]').forEach((b) => (b.onclick = () => { const h = hits[+b.dataset.hit]; map.setView([h.lat, h.lon], 16); addPoint(h.lat, h.lon); results.hidden = true; }));
     }
     let typing = null;
-    searchInput.addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(runSearch, 650); });
-    $('[data-search]').onsubmit = (e) => { e.preventDefault(); clearTimeout(typing); runSearch(); };
+    searchInput.addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(() => runSearch(), 650); });
+    $('[data-search]').onsubmit = (e) => { e.preventDefault(); clearTimeout(typing); runSearch(true); };
     $('[data-done]').onclick = () => {
       if (wps.length < 2 || !current) { hint.textContent = 'Marca al menos el inicio (A) y el destino (B).'; return; }
       close({ route: current });

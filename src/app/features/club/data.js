@@ -3,7 +3,7 @@ import { fetchAll } from '../../core/paging.js';
 import { cachedSign } from '../../core/media/signed.js';
 import { supabase } from '../../../supabase.js';
 
-export const signedEventImage = (path) => cachedSign(`event-media/${path}`, 3600, () => supabase.storage.from('event-media').createSignedUrl(path, 3600));
+export const signedEventImage = (path) => cachedSign(`event-media/${path}`, 3600, (life) => supabase.storage.from('event-media').createSignedUrl(path, life));
 export const listEvents = () => supabase.from('events').select('*').order('event_date', { ascending: false });
 export const eventById = (eventId) => supabase.from('events').select('*').eq('id', eventId).single();
 export const myRsvp = (userId, eventId) => supabase.from('event_rsvps').select('id,status').eq('event_id', eventId).eq('user_id', userId).maybeSingle();

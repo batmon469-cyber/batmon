@@ -4,7 +4,7 @@ import { cachedSign, forgetSigned } from '../core/media/signed.js';
 import { shrinkImage } from '../core/media/shrink.js';
 import { supabase } from '../../supabase.js';
 
-export const uploadExerciseImage = (path, file) => supabase.storage.from('exercise-media').upload(path, file, { contentType: file.type, upsert: false });
+export const uploadExerciseImage = async (path, file) => { const small = await shrinkImage(file, 1000); return supabase.storage.from('exercise-media').upload(path, small, { contentType: small.type, upsert: false, cacheControl: '31536000' }); };
 export const exerciseImagePublicUrl = (path) => supabase.storage.from('exercise-media').getPublicUrl(path).data.publicUrl;
 export const removeExerciseImage = (path) => supabase.storage.from('exercise-media').remove([path]);
 export const listExercises = () => fetchAll(() => supabase.from('exercises').select('*').order('name').order('id'));
@@ -15,7 +15,7 @@ export const createExercises = (rows) => supabase.from('exercises').insert(rows)
 export const listEvents = () => supabase.from('events').select('*').order('event_date', { ascending: true });
 export const listEventRsvps = () => fetchAll(() => supabase.from('event_rsvps').select('*, profiles(id, full_name, carnet_number)').order('id'));
 export const listProfileNames = () => fetchAll(() => supabase.from('profiles').select('id, full_name').order('id'));
-export const signedEventImage = (path) => cachedSign(`event-media/${path}`, 3600, () => supabase.storage.from('event-media').createSignedUrl(path, 3600));
+export const signedEventImage = (path) => cachedSign(`event-media/${path}`, 3600, (life) => supabase.storage.from('event-media').createSignedUrl(path, life));
 export const uploadEventImage = async (path, file) => { forgetSigned(`event-media/${path}`); return supabase.storage.from('event-media').upload(path, await shrinkImage(file), { upsert: true }); };
 export const updateEvent = (id, row) => supabase.from('events').update(row).eq('id', id);
 export const createEvent = (row) => supabase.from('events').insert(row).select().single();

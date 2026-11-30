@@ -1,4 +1,3 @@
-import '../ui/hamster-loader.css';
 import { openOverlay } from '../ui/sheet.js';
 
 // Utilidades compartidas por app.js / running.js / plyo.js / admin.js
@@ -12,9 +11,9 @@ export const num = (v) => (v === '' || v === null || v === undefined ? null : Nu
 export const exerciseImgUrl = (p) => (/^https?:\/\//.test(p) ? p : `/exercises/${encodeURI(p)}`);
 export const imgSrc = (e) => (e?.images?.[0] ? exerciseImgUrl(e.images[0]) : null);
 
-export const loadingMarkup = () => `<div class="loading-state" role="status" aria-live="polite"><div class="wheel-and-hamster" role="img" aria-label="Hámster naranja corriendo en una rueda"><div class="wheel"></div><div class="hamster"><div class="hamster__body"><div class="hamster__head"><div class="hamster__ear"></div><div class="hamster__eye"></div><div class="hamster__nose"></div></div><div class="hamster__limb hamster__limb--fr"></div><div class="hamster__limb hamster__limb--fl"></div><div class="hamster__limb hamster__limb--br"></div><div class="hamster__limb hamster__limb--bl"></div><div class="hamster__tail"></div></div></div><div class="spoke"></div></div><span class="loading-label">Cargando…</span></div>`;
+export const loadingMarkup = () => '<p class="loading-state" role="status" aria-live="polite">Cargando…</p>';
 
-export function showDelayedLoading(target, delay = 1000) {
+export function showDelayedLoading(target, delay = 400) {
   if (target.querySelector('.loading-state')) return () => {};
   let active = true;
   const timer = setTimeout(() => { if (active) target.innerHTML = loadingMarkup(); }, delay);

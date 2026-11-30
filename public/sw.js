@@ -3,6 +3,7 @@
 const CACHE = 'batmon-estaticos-v1';
 const PAGE = 'batmon-app-v1';       // la página de la app: solo se usa si el servidor no responde
 const MAX = 220;
+const FRESH = 24 * 60 * 60 * 1000; // una imagen guardada se vuelve a pedir como mucho una vez al día
 const isApp = (url) => /\/app(\.html)?$/.test(url.pathname);
 const appKey = () => new URL('app.html', self.registration.scope).href;
 // El servidor responde «Vary: Origin»: sin esto, un archivo guardado no se reconoce al abrir sin conexión.
@@ -57,7 +58,7 @@ self.addEventListener('fetch', (event) => {
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const cached = await cache.match(request, SAME);
-    if (cached && hashed) return cached;
+    if (cached && (hashed || Date.now() - Date.parse(cached.headers.get('date')) < FRESH)) return cached;
     const network = fetch(request).then((response) => { event.waitUntil(save(cache, request, response.clone())); return response; });
     if (!cached) return network;
     event.waitUntil(network.catch(() => {}));                       // se muestra la guardada y se actualiza por detrás

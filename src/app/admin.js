@@ -3,17 +3,9 @@ import { initDropdowns } from './core/dropdown.js';
 import './app.css';
 import { autoEnhanceFileInputs } from './ui/upload-field.js';
 import { showDelayedLoading } from './core/common.js';
-import { pagos } from './admin/pages/pagos.js';
-import { clientes, socios } from './admin/pages/personas.js';
-import { modulos } from './admin/pages/modulos.js';
-import { ejercicios } from './admin/pages/ejercicios.js';
-import { eventos } from './admin/pages/eventos.js';
-import { retos } from './admin/pages/retos.js';
 import { TABS } from './admin/sections.js';
 import { isOwner, can } from './admin/shared.js';
 import { view, setMe, me, billing } from './admin/state.js';
-import { superadmin } from './admin/pages/superadmin.js';
-import { appPago } from './admin/pages/app-pago.js';
 import { startBillingWatch } from './ui/billing-watch.js';
 import { showLockScreen } from './ui/lock-screen.js';
 import { appStatus, isSuperAdmin } from './core/billing/data.js';
@@ -22,6 +14,18 @@ import { $, esc } from './core/dom.js';
 import { getProfile, getSession, signOut } from './core/session/data.js';
 import { signedMediaUrl } from './core/media/data.js';
 import { themePolicy } from './core/settings/data.js';
+import { lazy } from './core/lazy.js';
+
+// Cada sección se descarga al abrirla.
+const pagos = lazy(() => import('./admin/pages/pagos.js'), 'pagos');
+const clientes = lazy(() => import('./admin/pages/personas.js'), 'clientes');
+const socios = lazy(() => import('./admin/pages/personas.js'), 'socios');
+const modulos = lazy(() => import('./admin/pages/modulos.js'), 'modulos');
+const ejercicios = lazy(() => import('./admin/pages/ejercicios.js'), 'ejercicios');
+const eventos = lazy(() => import('./admin/pages/eventos.js'), 'eventos');
+const retos = lazy(() => import('./admin/pages/retos.js'), 'retos');
+const superadmin = lazy(() => import('./admin/pages/superadmin.js'), 'superadmin');
+const appPago = lazy(() => import('./admin/pages/app-pago.js'), 'appPago');
 
 /* ------------------------------- Shell ------------------------------- */
 const PAGES = { pagos, clientes, socios, modulos, ejercicios, eventos, superadmin, retos };

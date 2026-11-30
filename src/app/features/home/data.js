@@ -11,4 +11,4 @@ export const homeEvents = () => supabase.from('events').select('id,title,descrip
 export const homeExercises = () => fetchAll(() => supabase.from('exercises').select('id,name,name_es,category,images').in('category', ['training', 'plyometrics']).eq('is_active', true).order('id'));
 export const homeChallenges = () => supabase.from('club_challenges').select('id,title,discipline,starts_on,ends_on').order('starts_on');
 export const homeRoutines = (userId) => supabase.from('plyo_routines').select('id,name,items').eq('user_id', userId);
-export const signedEventImage = (path) => cachedSign(`event-media/${path}`, 3600, () => supabase.storage.from('event-media').createSignedUrl(path, 3600));
+export const signedEventImage = (path) => cachedSign(`event-media/${path}`, 3600, (life) => supabase.storage.from('event-media').createSignedUrl(path, life));

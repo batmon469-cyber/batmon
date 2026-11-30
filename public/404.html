@@ -1,3 +1,19 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="robots" content="noindex" />
+  <title>Página no encontrada — BATMON CROWD</title>
+  <style>
+/* Esta página va sola (sin la app ni fuentes externas) para que abra aunque lo demás falle. */
+body{margin:0;min-height:100vh;display:grid;place-content:center;justify-items:center;gap:16px;padding:24px 16px;box-sizing:border-box;background:#e0e0e0;color:#333;font-family:system-ui,sans-serif;text-align:center}
+h1{margin:0;font-size:56px;letter-spacing:.04em}
+p{margin:0;max-width:34ch;line-height:1.5}
+nav{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}
+a{display:inline-block;padding:13px 22px;border-radius:25px;background:#e0e0e0;color:#222;font-weight:600;text-decoration:none;box-shadow:2px 2px 5px #babecb,-4px -4px 9px #ffffff73}
+a:active{box-shadow:inset 2px 2px 5px #babecb,inset -3px -3px 8px #ffffff73}
+@media(prefers-color-scheme:dark){body{background:#171717;color:#d3d3d3}a{background:#252525;color:#fff;box-shadow:0 4px 14px #0007}}
 /* From Uiverse.io by Nawsome */ 
 .wheel-and-hamster {
   --dur: 1s;
@@ -271,3 +287,13 @@
     transform: rotate(-1turn);
   }
 }
+@media(prefers-reduced-motion:reduce){.wheel-and-hamster *{animation-duration:2.5s!important}}
+  </style>
+</head>
+<body>
+  <div class="wheel-and-hamster" role="img" aria-label="Hámster corriendo en una rueda"><div class="wheel"></div><div class="hamster"><div class="hamster__body"><div class="hamster__head"><div class="hamster__ear"></div><div class="hamster__eye"></div><div class="hamster__nose"></div></div><div class="hamster__limb hamster__limb--fr"></div><div class="hamster__limb hamster__limb--fl"></div><div class="hamster__limb hamster__limb--br"></div><div class="hamster__limb hamster__limb--bl"></div><div class="hamster__tail"></div></div></div><div class="spoke"></div></div>
+  <h1>404</h1>
+  <p>Esta página no existe o se movió.</p>
+  <nav><a href="/">Ir al inicio</a><a href="/app.html">Abrir la app</a></nav>
+</body>
+</html>

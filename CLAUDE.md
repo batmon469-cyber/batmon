@@ -32,6 +32,7 @@ Meta: que todo esté listo para producción y se use bien en el teléfono, sin p
 | Landing | three (3D), gsap, cursor de tinta (basado en `tahabakri/fluid-cursor`, ver `NOTICE`) |
 | Acceso | usuario o correo + contraseña, y Google |
 | Sin conexión | `public/sw.js`, `core/offline.js`, `features/running/run-outbox.js` |
+| Velocidad y gasto | pantallas que se descargan al abrirlas (`core/lazy.js`; Running se baja por adelantado), lecturas reutilizadas 30 s (`core/http-cache.js`), fotos reducidas y direcciones firmadas guardadas 6 h (`core/media/`). Límites gratis y consumo: `LIMITES.md` |
 | Publicación | Render (sitio estático, publica solo al subir a `main`): https://batmon-crowd.onrender.com |
 | Mantenimiento | `.github/workflows/keepalive.yml` (evita que Supabase gratis se pause) |
 
@@ -39,13 +40,15 @@ Variables: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (`.env`, ver `.env.exam
 
 ```
 npm run dev       # desarrollo
-npm run check     # pruebas (arquitectura, cobros, membresía, sesiones, GPS) + build
+npm run check     # pruebas (arquitectura, memoria de lecturas, cobros, membresía, sesiones, GPS) + build
 ```
 
 - Arnés con datos falsos: `/tests/harness/` y `/tests/harness/?admin`; en consola `snapshot('x')`, `compare('x')`, `smoke()`. Parámetros: `?club`, `?dias=-3`, `?prorroga=5`, `?modo=paused|blocked`.
 - El nombre en `package.json` sigue siendo `fluid-cursor`.
 - Base de datos: `supabase/schema.sql` + `supabase/migrations/0002…0038`. Desde aquí solo hay clave pública: los cambios de base de datos o del panel de Supabase los ejecuta una persona (o su agente de navegador) con las instrucciones que se le preparen.
 - `bat-work/` es el taller del murciélago 3D.
+
+- Página de error: `public/404.html` (animación del hámster; Render la usa para direcciones que no existen).
 
 ## Roles
 
@@ -158,6 +161,15 @@ Siguen pendientes: datos de contacto en «Contacto» y precios reales de indumen
 
 **Decisión (30/11/2026): el zoom del teléfono queda limitado** en las 3 páginas para no perder las proporciones. No cambiarlo.
 
+## Velocidad — 30/11/2026
+
+Primera carga de la pantalla de acceso: de unos 705 kB a 287 kB. Portada completa: de 5,5 MB a 4 MB. Medido en el navegador de la PC, no en un teléfono con internet lento.
+
+- Una función SQL nueva que solo lea se agrega a `HARMLESS_RPC` en `core/http-cache.js`.
+- Un cambio hecho por otra persona puede tardar hasta 30 s en verse (el catálogo de ejercicios, 10 min). Recargar lo trae al momento.
+- Las carreras nuevas guardan la ruta solo en `route_segments` (`route_points` queda vacío; las antiguas no cambian).
+- **Falla pendiente:** la capa de mapa «Oscuro» (CARTO) muestra «API KEY REQUIRED» desde el 25/09/2026. Hace falta una clave gratis o cambiar de capa.
+
 ### Límites conocidos de Running
 
 - Una app web no cuenta con la pantalla bloqueada.
@@ -168,7 +180,7 @@ Siguen pendientes: datos de contacto en «Contacto» y precios reales de indumen
 
 1. Dar los datos de contacto y los precios de indumentaria, y corregir los pendientes de `SEGURIDAD_LOCAL.md` (solo en la PC del proyecto).
 2. Comprobar con una cuenta de prueba que el administrador puede restablecer la contraseña.
-3. Revisar plan y copias de seguridad de Supabase (recomendado Pro).
+3. Revisar plan y copias de seguridad de Supabase (recomendado Pro) y decidir sobre los videos (ver `LIMITES.md`).
 4. En Súper Admin: subir el QR de la app y confirmar sus fechas.
 5. Pago con tarjeta (hoy «Próximamente»).
 6. Monitoreo de errores en producción.
@@ -181,6 +193,7 @@ Siguen pendientes: datos de contacto en «Contacto» y precios reales de indumen
 |---|---|---|
 | `ARQUITECTURA.md` | Dónde va cada cosa | Vigente; su lista «Pendiente» está atrasada |
 | `diseño.md` | Skill de diseño | Terminada; algunas rutas de archivos son antiguas |
+| `LIMITES.md` | Límites gratis, consumo estimado y señales de alarma | Vigente (30/11/2026) |
 | `rangos.md` | Logros y rangos | Cita `src/app/ranks.js` (hoy `core/ranks.js`) |
 | `supabase/AUTH_SETUP.md` | Configurar el acceso | Parcial |
 | `PROGRESS.md`, `AUDITORIA_PLATAFORMA.md`, `PROMPT_*.md` | Historial | Antiguos: no usarlos como estado actual |

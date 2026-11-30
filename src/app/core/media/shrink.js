@@ -1,8 +1,8 @@
 // Reduce las fotos del teléfono antes de subirlas (de varios MB a unos cientos de KB).
 // Si algo falla o no se gana espacio, se sube el archivo original.
-const MIN_BYTES = 450_000;
+const MIN_BYTES = 250_000;
 
-export async function shrinkImage(file, max = 1600, quality = 0.82) {
+export async function shrinkImage(file, max = 1440, quality = 0.8) {
   if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size < MIN_BYTES) return file;
   try {
     const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
