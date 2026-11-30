@@ -4,8 +4,9 @@ import { fmt, notify, confirmDialog, closeButton, DISC, RUN_TYPE, paceStr } from
 import { signedProofs, payCard, bindPayCards } from './pagos.js';
 import { me } from '../state.js';
 import { esc, $ } from '../../core/dom.js';
-import { deleteActivity, deleteUser, deleteWorkout, listUserFiles, memberOverview, removeFiles, saveUserModule, setAccess, setRole as dbSetRole, setStaffPermissions, userActivities, userMemberships, userWorkouts } from '../data.js';
+import { deleteActivity, deleteUser, deleteWorkout, listMemberships, listUserFiles, memberOverview, removeFiles, saveUserModule, setAccess, setRole as dbSetRole, setStaffPermissions, userActivities, userMemberships, userWorkouts } from '../data.js';
 import { openPasswordReset } from '../password-reset.js';
+import { membershipLabel } from '../../core/membership/rules.js';
 import { appModules, userModules } from '../../core/settings/data.js';
 
 /* ------------------------- Clientes, socios y fichas ------------------------- */
@@ -18,9 +19,10 @@ const MIGRATION_HINT = '¿Aplicaste la migración 0031?';
 const clientCard = (u) => `<details class="card adm-fold cl-acc" data-q="${esc(((u.full_name || '') + ' ' + (u.username || '') + ' ' + (u.email || '')).toLowerCase())}"><summary><b>${esc(u.full_name)}</b><small>${u.username ? '@' + esc(u.username) + ' · ' : ''}${u.membership ? STATUS[u.membership] : 'Sin pago'}${u.access_override ? ' · Acceso sin pago' : ''}</small></summary><div class="adm-fold__body"><span class="muted">${esc(u.email)}</span><span>${fmt(u.total_km)} km · ${u.plyo_sessions} sesiones · Última actividad: ${u.last_activity || '—'}</span>${u.access_override ? `<span><b>Acceso sin pago${u.access_until ? ' hasta ' + u.access_until : ''}</b></span>` : ''}<button class="btn sm" data-d="${u.id}">Editar perfil</button></div></details>`;
 
 export async function clientes() {
-  const { data = [], error } = await memberOverview();
-  if (error) { $('#body').innerHTML = `<p class="msg">${esc(error.message)}<br>${MIGRATION_HINT}</p>`; return; }
-  const list = data.filter((u) => u.role === 'member');
+  const [{ data, error }, { data: mems, error: memError }] = await Promise.all([memberOverview(), listMemberships()]);
+  if (error || memError) { $('#body').innerHTML = `<p class="msg">${esc((error || memError).message)}<br>${MIGRATION_HINT}</p>`; return; }
+  // El estado se calcula aquí con la regla de 30 días (la base de datos solo mira el mes calendario).
+  const list = data.filter((u) => u.role === 'member').map((u) => ({ ...u, membership: membershipLabel(mems.filter((m) => m.user_id === u.id)) }));
   const FILTERS = [['', 'Todos', () => true], ['approved', 'Pagaron', (u) => u.membership === 'approved'], ['pending', 'Por aprobar', (u) => u.membership === 'pending'], ['none', 'Sin pago', (u) => !u.membership || u.membership === 'rejected'], ['free', 'Acceso sin pago', (u) => !!u.access_override]];
   const SORTS = { name: ['Nombre (A–Z)', (a, b) => (a.full_name || '').localeCompare(b.full_name || '')], new: ['Más recientes', (a, b) => String(b.created_at).localeCompare(String(a.created_at))], act: ['Última actividad', (a, b) => String(b.last_activity || '').localeCompare(String(a.last_activity || ''))], km: ['Más kilómetros', (a, b) => (b.total_km || 0) - (a.total_km || 0)] };
   $('#body').innerHTML = `<h2>Clientes (<span id="cl-count">${list.length}</span>)</h2>

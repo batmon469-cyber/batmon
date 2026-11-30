@@ -15,6 +15,10 @@ const draftKey = () => `batmon_training_draft_${ownerKey}`;
 
 export async function renderTraining(view, ctx) {
   if (!ctx.modules?.training) { view.innerHTML = '<h1>Entrenamiento</h1><p class="card muted">Este módulo está desactivado para tu cuenta. Consulta con el administrador del club.</p>'; return; }
+  if (!ctx.canRegister) {
+    view.innerHTML = `<h1>Entrenamiento</h1><div class="card warn">${ctx.paused ? 'La app está en pausa por ahora: no se puede registrar. Avisa al administrador.' : 'No tienes una membresía activa. Cuando se apruebe tu pago podrás registrar sesiones. <a href="#membresia">Ir a Membresía</a>'}</div>`;
+    return;
+  }
   ownerKey = ctx.user.id;
   const [{ data: catalog = [], error: exError }, { data: planRow, error: planError }] = await Promise.all([
     listTrainingExercises(),

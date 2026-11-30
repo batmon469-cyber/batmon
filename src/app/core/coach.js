@@ -27,7 +27,8 @@ export const SCIENCE = {
 };
 /* ---------- Acceso a datos ---------- */
 export async function loadAthlete(userId) {
-  const { data } = await athleteProfileRow(userId);
+  const { data, error } = await athleteProfileRow(userId);
+  if (error) throw error; // devolver vacío haría que el siguiente guardado reemplace lo real
   return data?.data || {};
 }
 export async function saveAthlete(userId, data) {
@@ -35,7 +36,8 @@ export async function saveAthlete(userId, data) {
   return error;
 }
 export async function loadRunPlan(userId) {
-  const { data } = await runPlanRow(userId);
+  const { data, error } = await runPlanRow(userId);
+  if (error) throw error;
   return data?.plan || null;
 }
 export async function saveRunPlan(userId, plan) {

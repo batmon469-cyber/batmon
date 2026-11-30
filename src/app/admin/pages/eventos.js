@@ -1,6 +1,6 @@
 // Administración → Eventos.
 import { fold, modal } from '../shared.js';
-import { closeButton, notify, confirmDialog } from '../../core/common.js';
+import { closeButton, notify, confirmDialog, iso } from '../../core/common.js';
 import { routeSummary, openRoutePicker } from '../../ui/route-picker.js';
 import { openPlacePicker } from '../../ui/place-picker.js';
 import { $, esc } from '../../core/dom.js';
@@ -98,12 +98,12 @@ export async function eventos() {
     let initTime = '08:00';
     if (existing?.event_date) {
       const d = new Date(existing.event_date);
-      initDate = d.toISOString().slice(0, 10);
+      initDate = iso(d);
       initTime = d.toTimeString().slice(0, 5);
     } else {
       const d = new Date();
       d.setDate(d.getDate() + 3);
-      initDate = d.toISOString().slice(0, 10);
+      initDate = iso(d);
     }
 
     const m = modal(`

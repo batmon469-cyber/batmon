@@ -91,7 +91,7 @@ test('ningún archivo nuevo pasa de 400 líneas', () => {
 });
 
 test('las consultas personales filtran por usuario (el equipo del club puede leer los datos de todos)', () => {
-  const personal = ['recentActivities', 'recentWorkouts', 'monthMemberships', 'profileActivities', 'profileWorkouts', 'activityPhotos', 'runActivities', 'disciplineActivities', 'otherPlyoWorkouts', 'recentPlyoWorkouts', 'plyoHistory', 'recentTrainingWorkouts', 'trainingHistory'];
+  const personal = ['recentActivities', 'recentWorkouts', 'membershipRows', 'profileActivities', 'profileWorkouts', 'activityPhotos', 'runActivities', 'disciplineActivities', 'otherPlyoWorkouts', 'recentPlyoWorkouts', 'plyoHistory', 'recentTrainingWorkouts', 'trainingHistory'];
   const lines = APP_JS.filter((f) => f.endsWith('/data.js')).flatMap((f) => read(f).split('\n'));
   assert.deepEqual(personal.filter((name) => !lines.some((l) => l.startsWith(`export const ${name} =`) && l.includes(".eq('user_id'"))), []);
 });

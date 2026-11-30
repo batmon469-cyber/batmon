@@ -1,5 +1,5 @@
 // Interfaz de los cuestionarios y planes: Running y Pliometría (datos compartidos entre ambos).
-import { closeButton } from '../core/common.js';
+import { closeButton, notify } from '../core/common.js';
 import { openSheet } from './sheet.js';
 import { esc } from '../core/dom.js';
 import { DAYS, sharedDataComplete, hasHealthFlag, SCIENCE, RUN_GOALS, buildRunPlan, hrMax, hrRange, sessionLine, loadAthlete, saveAthlete, saveRunPlan, reassignPlan, loadRunPlan, planWeekIndex, dayName, whenLabel, PLYO_GOALS, buildPlyoPlan, plyoWeekIndex, runLevel, plyoLevel, jointFlag } from '../core/coach.js';
@@ -128,8 +128,12 @@ function runSteps(existing) {
   ];
 }
 
+// Sin los datos guardados no se abre el cuestionario: al terminarlo los reemplazaría.
+const athleteOrWarn = (userId) => loadAthlete(userId).catch((e) => { notify('No se pudieron cargar tus datos: ' + e.message); return null; });
+
 export async function openRunWizard(ctx, onDone) {
-  const athlete = await loadAthlete(ctx.user.id);
+  const athlete = await athleteOrWarn(ctx.user.id);
+  if (!athlete) return;
   const data = JSON.parse(JSON.stringify(athlete)); data.rp ||= {}; data.health ||= { q: [], injuries: '' }; data.running ||= {};
   wizard({
     title: 'Preparar mi carrera', data, steps: runSteps(), finishLabel: 'Guardar plan',
@@ -171,6 +175,11 @@ function openRunWeekEditor(ctx, plan, onDone) {
   draw();
 }
 
+export function loadFailed(host, retry, title = '') {
+  host.innerHTML = `${title}<article class="card coach-card"><p class="muted">No se pudo cargar tu plan. Revisa tu conexión.</p><button type="button" class="btn" data-retry>Reintentar</button></article>`;
+  host.querySelector('[data-retry]').onclick = retry;
+}
+
 // Tarjeta del plan en Running > Progreso.
 export async function mountRunCoach(host, ctx) {
   if (!host) return;
@@ -178,8 +187,9 @@ export async function mountRunCoach(host, ctx) {
   try { plan = await loadRunPlan(ctx.user.id); } catch (e) { failed = e.message; }
   if (!host.isConnected) return;
   const again = () => mountRunCoach(host, ctx);
-  if (failed || !plan?.weeks?.length) {
-    host.innerHTML = `<article class="card coach-card"><div class="coach-card__head"><span class="coach-kicker">NUEVA CARRERA</span><h3>Prepárate para una carrera</h3></div><p class="muted">Responde unas preguntas y armamos un plan de entrenamiento con respaldo científico, con tus días y horarios. Aparecerá en tu Inicio.</p><button type="button" class="btn" id="rc-new">Empezar</button>${failed ? '<p class="muted">(Aún no está activa la base de datos de planes.)</p>' : ''}</article>`;
+  if (failed) { loadFailed(host, again); return; }
+  if (!plan?.weeks?.length) {
+    host.innerHTML = `<article class="card coach-card"><div class="coach-card__head"><span class="coach-kicker">NUEVA CARRERA</span><h3>Prepárate para una carrera</h3></div><p class="muted">Responde unas preguntas y armamos un plan de entrenamiento con respaldo científico, con tus días y horarios. Aparecerá en tu Inicio.</p><button type="button" class="btn" id="rc-new">Empezar</button></article>`;
     host.querySelector('#rc-new').onclick = () => openRunWizard(ctx, again); return;
   }
   const w = planWeekIndex(plan), idx = Math.min(Math.max(w, 0), plan.weeks.length - 1), wk = plan.weeks[idx];
@@ -249,7 +259,8 @@ function plyoSteps(catalog) {
 }
 
 export async function openPlyoWizard(ctx, hooks) {
-  const athlete = await loadAthlete(ctx.user.id);
+  const athlete = await athleteOrWarn(ctx.user.id);
+  if (!athlete) return;
   const data = JSON.parse(JSON.stringify(athlete)); data.py ||= {}; data.health ||= { q: [], injuries: '' };
   wizard({
     title: 'Preparar mi plan de pliometría', data, steps: plyoSteps(hooks.catalog()), finishLabel: 'Guardar y activar plan',
@@ -268,9 +279,10 @@ export async function mountPlyoCoach(host, ctx, hooks) {
   let a = {}, failed = '';
   try { a = await loadAthlete(ctx.user.id); } catch (e) { failed = e.message; }
   if (!host.isConnected) return;
+  if (failed) { loadFailed(host, () => mountPlyoCoach(host, ctx, hooks)); return; }
   const plan = a.plyoPlan;
   if (!plan?.weeks) {
-    host.innerHTML = `<article class="card coach-card"><div class="coach-card__head"><span class="coach-kicker">NUEVO PLAN</span><h3>Prepara tu plan de pliometría</h3></div><p class="muted">Unas preguntas sobre tu nivel, objetivo y equipo, y armamos rutinas con progresión semanal basada en evidencia. Si ya llenaste tus datos en Running, no los repites.</p><button type="button" class="btn" id="pc-new">Empezar</button>${failed ? '<p class="muted">(Aún no está activa la base de datos de planes.)</p>' : ''}</article>`;
+    host.innerHTML = `<article class="card coach-card"><div class="coach-card__head"><span class="coach-kicker">NUEVO PLAN</span><h3>Prepara tu plan de pliometría</h3></div><p class="muted">Unas preguntas sobre tu nivel, objetivo y equipo, y armamos rutinas con progresión semanal basada en evidencia. Si ya llenaste tus datos en Running, no los repites.</p><button type="button" class="btn" id="pc-new">Empezar</button></article>`;
     host.querySelector('#pc-new').onclick = () => openPlyoWizard(ctx, hooks); return;
   }
   const w = plyoWeekIndex(plan), wk = plan.weeks[w];

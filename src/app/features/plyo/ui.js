@@ -1,5 +1,5 @@
 import { openShredder } from '../../ui/shredder.js';
-import { mountPlyoCoach } from '../../ui/coach.js';
+import { loadFailed, mountPlyoCoach } from '../../ui/coach.js';
 import { plyoWeekIndex, loadAthlete, plyoItems, saveAthlete } from '../../core/coach.js';
 import { localize, equipEs, searchExercises, muscleEs } from './exercise-i18n.js';
 import { exerciseImgUrl, today, notify, draft, confirmDialog, closeButton, num, weekStart, monthStart, fmt, LEVEL } from '../../core/common.js';
@@ -55,19 +55,20 @@ const userDraftKey = () => `${DRAFT_KEY}_${ownerKey}`;
 
 export async function renderPlyo(view, ctx) {
   if (!ctx.canRegister) {
-    view.innerHTML = ctx.paused ? '<h1>Pliometría</h1><div class="card warn">La app está en pausa por ahora: no se puede registrar. Avisa al administrador.</div>' : '<h1>Pliometría</h1><div class="card warn">Tu membresía del mes aún no está aprobada. Cuando se apruebe podrás registrar sesiones. <a href="#pago">Ir a Membresía</a></div>';
+    view.innerHTML = ctx.paused ? '<h1>Pliometría</h1><div class="card warn">La app está en pausa por ahora: no se puede registrar. Avisa al administrador.</div>' : '<h1>Pliometría</h1><div class="card warn">No tienes una membresía activa. Cuando se apruebe tu pago podrás registrar sesiones. <a href="#membresia">Ir a Membresía</a></div>';
     return;
   }
   if (ownerKey !== ctx.user.id) { ownerKey = ctx.user.id; W = null; section = 'train'; activeView = 'home'; planPage = null; dayDraft = null; editId = null; draftPlan = null; }
-  const [{ data: exData = [], error: exError }, { data: planRow }, { data: routineRows = [], error: routineError }] = await Promise.all([
+  const [{ data: exData = [], error: exError }, { data: planRow, error: planError }, { data: routineRows, error: routineError }] = await Promise.all([
     listPlyoExercises(),
     plyoPlanRow(ctx.user.id),
     myRoutines(ctx.user.id),
   ]);
   if (exError) { view.innerHTML = `<p class="msg">No se pudo cargar el catálogo: ${esc(exError.message)}</p>`; return; }
-  catalog = exData.map((e) => { localize(e); e._group = groupLabel(plyoGroup(e)); return e; }); weekPlan = planRow?.plan || {}; routines = routineRows.map((r) => ({ ...r, name: String(r.name || '').replace(/\s*\((copia|copiado)\)\s*$/i, '') })); ensurePlans();
+  if (planError) { loadFailed(view, () => renderPlyo(view, ctx), '<h1>Pliometría</h1>'); return; } // sin plan, guardar reemplazaría el real
+  catalog = exData.map((e) => { localize(e); e._group = groupLabel(plyoGroup(e)); return e; }); weekPlan = planRow?.plan || {}; routines = (routineRows || []).map((r) => ({ ...r, name: String(r.name || '').replace(/\s*\((copia|copiado)\)\s*$/i, '') })); ensurePlans();
   if (routineError) notify('No se pudieron cargar tus rutinas guardadas: ' + routineError.message);
-  await syncCoachWeek(ctx);
+  if (!routineError) await syncCoachWeek(ctx);
   W = W || draft.get(userDraftKey());
 
   const sub = (section === 'plan' && !!planPage) || (section === 'train' && activeView === 'session' && !!W);
@@ -117,8 +118,9 @@ function renderTrain(box, view, ctx) {
       : isRest ? ''
       : '<p class="plyo-notice"><b>Hoy es día libre.</b> Arma tu semana en Mi plan.</p>'}
     ${hasPending ? `<article class="card plyo-pending"><span class="muted">Sesión en curso</span><h2>${W.items.length} ejercicio${W.items.length === 1 ? '' : 's'} sin terminar</h2><div class="quick-actions"><button class="btn" id="continue-session" type="button">Continuar</button><button class="btn ghost" id="discard-session" type="button">Descartar</button></div></article>` : ''}`;
-  $('#start-today', box)?.addEventListener('click', () => startRoutineSession(routine, todayDay, view, ctx));
-  $('#start-quick', box)?.addEventListener('click', () => { sesReset(true); W = { ...blankW(), cur: 0, startedAt: Date.now() }; draft.set(userDraftKey(), W); activeView = 'session'; renderPlyo(view, ctx); });
+  const replacing = async () => !hasPending || confirmDialog('Tienes una sesión sin terminar. Si empiezas otra, se borra.', 'Empezar otra');
+  $('#start-today', box)?.addEventListener('click', async () => { if (await replacing()) startRoutineSession(routine, todayDay, view, ctx); });
+  $('#start-quick', box)?.addEventListener('click', async () => { if (!(await replacing())) return; sesReset(true); W = { ...blankW(), cur: 0, startedAt: Date.now() }; draft.set(userDraftKey(), W); activeView = 'session'; renderPlyo(view, ctx); });
   $('#continue-session', box)?.addEventListener('click', () => { sesReset(true); activeView = 'session'; renderPlyo(view, ctx); });
   $('#discard-session', box)?.addEventListener('click', () => confirmDialog('¿Descartar esta sesión sin guardarla?', 'Descartar sesión').then((ok) => { if (ok) { sesReset(true); W = null; draft.del(userDraftKey()); renderPlyo(view, ctx); } }));
 }
@@ -294,7 +296,7 @@ function drawFinish(box, view, ctx) {
   if (!W.endedAt) { W.endedAt = Date.now(); sesSave(); }
   const durSec = Math.max(1, Math.round((W.endedAt - (W.startedAt || W.endedAt)) / 1000));
   box.innerHTML = `<div class="pd-head">${backBtn('fin-back')}<h2>Terminar</h2></div>
-    <section class="card pd-card"><p><b>${done}</b> de ${total} series completadas · ${W.items.length} ejercicio${W.items.length === 1 ? '' : 's'}</p>
+    <section class="card pd-card"><p><b>${done}</b> de ${total} series completadas · ${W.items.length} ejercicio${W.items.length === 1 ? '' : 's'}</p><p class="muted">Solo se guardan las series marcadas.</p>
       <label for="wd">Fecha</label><input id="wd" type="date" max="${today()}" value="${W.date}">
       <label for="wm">Duración exacta (automática)</label><input id="wm" type="text" readonly value="${durSec >= 3600 ? `${Math.floor(durSec / 3600)}:${fmtClock(durSec % 3600)}` : fmtClock(durSec)}" aria-readonly="true">
       <label for="wr">Esfuerzo (RPE 1-10)</label><input id="wr" type="number" min="1" max="10" inputmode="numeric" value="${W.rpe}">
@@ -311,9 +313,9 @@ function drawFinish(box, view, ctx) {
 
 async function finishSession(box, view, ctx) {
   const msg = $('#wm2', box); msg.textContent = '';
-  const real = (s) => s._ok || Object.entries(s).some(([k, v]) => k[0] !== '_' && v !== '' && Number(v) > 0);
-  const items = W.items.map((it, pos) => ({ ex: it.ex, pos, sets: it.sets.filter(real) })).filter((it) => it.sets.length);
-  if (!items.length) { msg.textContent = 'Completa al menos una serie.'; return; }
+  const hasData = (s) => s._ok || Object.entries(s).some(([k, v]) => k[0] !== '_' && v !== '' && Number(v) > 0);
+  const items = W.items.map((it, pos) => ({ ex: it.ex, pos, sets: it.sets.filter((s) => s._ok) })).filter((it) => it.sets.length); // la rutina trae números puestos: solo cuenta lo marcado
+  if (!items.length) { msg.textContent = 'Marca al menos una serie como completada.'; return; }
   const btn = $('#savew', box); btn.disabled = true;
   const share = readShare(box, 'Sesión de pliometría');
   const { data: w, error } = await createPlyoWorkout(W);
@@ -334,7 +336,7 @@ async function finishSession(box, view, ctx) {
     const stats = { duration_sec: sec, sets: rows.length, exercises: items.length, logros: activityLogros({ kind: 'plyo', previous: prev || [] }) };
     ({ error: shareError } = await publishShare(ctx.user.id, { kind: 'plyo', sourceId: w.id, performedOn: W.date, stats, route: [], share }));
   }
-  const finishedW = { ...W, items: W.items.map((it) => ({ ...it, sets: it.sets.filter(real) })).filter((it) => it.sets.length) };
+  const finishedW = { ...W, items: W.items.map((it) => ({ ...it, sets: it.sets.filter(hasData) })).filter((it) => it.sets.length) };
   sesReset(true); W = null; draft.del(userDraftKey()); activeView = 'home';
   if (finishedW.routineId) await maybeUpdateRoutine(ctx, finishedW);
   if (mediaRes.error) notify(`Sesión guardada, pero la foto no se subió: ${mediaRes.error.message}`);

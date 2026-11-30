@@ -1,14 +1,16 @@
 // Pantalla de Inicio.
-import { monthStart, weekStart, today, iso, fmt, DISC, RUN_TYPE, exerciseImgUrl } from '../../core/common.js';
+import { weekStart, today, iso, fmt, DISC, RUN_TYPE, exerciseImgUrl } from '../../core/common.js';
 import { ctx } from '../../shell/state.js';
 import { runSessionOn, whenLabel, sessionLine } from '../../core/coach.js';
 import { buildUnifiedCalendar, setupUnifiedCalendar } from './calendar.js';
 import { reportProgress } from '../../core/progress.js';
 import { esc } from '../../core/dom.js';
-import { homeChallenges, homeEvents, homeExercises, homeRoutines, monthMemberships, recentActivities, recentWorkouts, signedEventImage } from './data.js';
+import { homeChallenges, homeEvents, homeExercises, homeRoutines, recentActivities, recentWorkouts, signedEventImage } from './data.js';
 import { runPlanRow } from '../../core/coach/data.js';
 import { plyoPlanRow, trainingPlanRow } from '../../core/plans/data.js';
 import { unreadEventCount } from '../../core/notifications/data.js';
+import { membershipRows } from '../../core/session/data.js';
+import { membershipState } from '../../core/membership/rules.js';
 
 /* ---------------- Calendario Neumórfico Mobile-First (cal10) ---------------- */
 let homeDayTimer = 0;
@@ -17,7 +19,7 @@ export async function renderHome(v) {
   const [activityResult, workoutResult, membershipResult, planResult, eventResult, notificationResult, exerciseResult, challengeResult, plyoPlanResult, plyoRoutineResult, runPlanResult] = await Promise.all([
     recentActivities(),
     recentWorkouts(),
-    monthMemberships(),
+    membershipRows(ctx.user.id),
     trainingPlanRow(ctx.user.id),
     homeEvents(),
     unreadEventCount(ctx.user.id),
@@ -98,15 +100,16 @@ export async function renderHome(v) {
     ...weekActs.map((item) => ({ title: DISC[item.discipline] || 'Actividad', date: item.performed_on, route: `#${item.discipline}`, detail: [Number(item.distance_km) > 0 ? `${fmt(item.distance_km)} km` : '', Number(item.duration_min) > 0 ? `${fmt(item.duration_min, 0)} min` : '', item.discipline === 'running' && item.distance_km && item.duration_min ? `${fmt(Number(item.duration_min) / Number(item.distance_km), 1)} min/km` : '', item.run_type ? RUN_TYPE[item.run_type] : ''].filter(Boolean).join(' · ') || 'Actividad registrada' })),
     ...weekWorkouts.map((item) => ({ title: item.kind === 'plyometrics' ? 'Pliometría' : 'Gimnasio', date: item.performed_on, route: item.kind === 'plyometrics' ? '#plyo' : '#gym', detail: [item.workout_sets?.length ? `${item.workout_sets.length} series` : '', Number(item.duration_min) > 0 ? `${fmt(item.duration_min, 0)} min` : ''].filter(Boolean).join(' · ') || 'Sesión registrada' })),
   ].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
-  const currentMembership = mems[0];
+  const membership = membershipState(mems);
+  const currentMembership = membership.latest;
   const seenKey = `batmon_membership_status_${ctx.user.id}`;
   const previousStatus = localStorage.getItem(seenKey);
   if (currentMembership?.status) localStorage.setItem(seenKey, currentMembership.status);
   const statusNotice = previousStatus && currentMembership?.status && previousStatus !== currentMembership.status && ['approved', 'rejected'].includes(currentMembership.status)
     ? `<div class="card ${currentMembership.status === 'approved' ? 'okbox' : 'alertbox'}">${currentMembership.status === 'approved' ? '¡Tu pago fue aprobado! Ya puedes registrar entrenamientos.' : 'Tu pago fue rechazado. Revisa el comprobante y vuelve a enviarlo desde Membresía.'}</div>` : '';
-  const membershipNotice = membershipResult.error ? '<div class="card warn">No se pudo consultar el estado de tu membresía.</div>' : (ctx.isAdmin || (ctx.profile?.access_override && (!ctx.profile.access_until || ctx.profile.access_until >= new Date().toISOString().slice(0, 10)))) ? '' : !currentMembership || currentMembership.status === 'rejected'
-    ? '<div class="card alertbox">Aún no tienes la membresía de este mes aprobada. <a href="#membresia">Ver membresía</a></div>'
-    : currentMembership.status === 'pending' ? '<div class="card warn">Tu pago está pendiente de aprobación.</div>' : '';
+  const membershipNotice = membershipResult.error ? '<div class="card warn">No se pudo consultar el estado de tu membresía.</div>' : (ctx.isAdmin || (ctx.profile?.access_override && (!ctx.profile.access_until || ctx.profile.access_until >= new Date().toISOString().slice(0, 10)))) || membership.active ? '' : membership.pending
+    ? '<div class="card warn">Tu pago está pendiente de aprobación.</div>'
+    : '<div class="card alertbox">No tienes una membresía activa. <a href="#membresia">Ver membresía</a></div>';
   const recentUnavailable = (activityResult.error || workoutResult.error) && !recentItems.length;
   const recentMarkup = `<details class="card home-recent"><summary><span>Actividad reciente</span><small>${recentUnavailable ? 'No disponible' : recentItems.length ? `${recentItems.length} esta semana` : 'Sin actividad esta semana'}</small></summary>${recentItems.length ? `<div class="home-recent-list">${recentItems.map((item) => `<a class="home-recent-item" href="${esc(item.route)}"><span><b>${esc(item.title)}</b><small>${esc(item.detail)}</small></span><time datetime="${esc(item.date)}">${new Date(`${item.date}T12:00:00`).toLocaleDateString('es-BO', { day: 'numeric', month: 'short' })}</time></a>`).join('')}</div>` : `<p class="muted">${recentUnavailable ? 'No se pudo cargar la actividad reciente.' : 'Tus actividades completadas aparecerán aquí.'}</p>`}</details>`;
 

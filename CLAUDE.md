@@ -39,7 +39,7 @@ Variables: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (`.env`, ver `.env.exam
 
 ```
 npm run dev       # desarrollo
-npm run check     # pruebas (arquitectura, cobros, GPS) + build
+npm run check     # pruebas (arquitectura, cobros, membresía, GPS) + build
 ```
 
 - Arnés con datos falsos: `/tests/harness/` y `/tests/harness/?admin`; en consola `snapshot('x')`, `compare('x')`, `smoke()`. Parámetros: `?club`, `?dias=-3`, `?prorroga=5`, `?modo=paused|blocked`.
@@ -56,7 +56,7 @@ npm run check     # pruebas (arquitectura, cobros, GPS) + build
 | `admin` | Administrador |
 | Súper Admin | Dueño de la app: tabla `app_owner` + función `is_super_admin()`; solo se cambia desde el SQL Editor |
 
-Para registrar entrenamientos: app sin pausa y (equipo, o membresía del mes aprobada, o acceso libre vigente). Estados de la app: `open`, `paused`, `blocked`.
+Para registrar entrenamientos: app sin pausa y (equipo, o membresía vigente (30 días desde la aprobación), o acceso libre vigente). Estados de la app: `open`, `paused`, `blocked`.
 
 ## App de socios
 
@@ -116,24 +116,24 @@ Archivos (buckets): `receipts, profile-media, event-media, exercise-media, payme
 
 ## Revisión de errores — 29/11/2026
 
-Cómo se revisó: lectura del código y arnés con datos falsos (44 pantallas de la app y 54 del panel abren sin errores). **No** se probó contra Supabase real ni en un teléfono. Sin revisar a fondo: animaciones 3D de la landing, editor de la imagen para compartir y selectores de ruta y lugar. **«Comprobado»** = se reprodujo; el resto sale de leer el código. Nada de esta lista está corregido todavía.
+Cómo se revisó: lectura del código y arnés con datos falsos (44 pantallas de la app y 54 del panel abren sin errores). **No** se probó contra Supabase real ni en un teléfono. Sin revisar a fondo: animaciones 3D de la landing, editor de la imagen para compartir y selectores de ruta y lugar. **«Comprobado»** = se reprodujo; el resto sale de leer el código. Las graves ya están corregidas (sin probar con la base real ni en un teléfono); las medias y menores siguen pendientes.
 
-### Graves
+### Graves — corregidas el 30/11/2026
 
-1. **Pliometría guarda como hechas las series que no marcaste** (comprobado: 1 de 4 marcada → se guardan 4). La rutina trae las repeticiones puestas y `finishSession` cuenta cualquier serie con números (`features/plyo/ui.js`). Infla el progreso.
-2. **«Iniciar sesión» borra la sesión de pliometría pendiente sin preguntar** (comprobado).
-3. **Gimnasio no revisa membresía ni pausa** (comprobado): se puede registrar sin pagar (`features/training/training.js`).
-4. **Membresía muestra una fecha distinta de la real**: la pantalla cuenta 30 días desde la aprobación, pero el acceso es por mes calendario. Quien paga el 25/11 ve que vence el 25/12 y el 1/12 ya está bloqueado. *Falta decidir cuál de las dos reglas vale.*
-5. **Admin → Eventos**: un evento entre las 20:00 y las 23:59 se abre para editar con el día siguiente (comprobado) y al guardar se mueve un día (`admin/pages/eventos.js`, usa UTC).
-6. **Pliometría puede pisar el plan**: si falla la carga de `plyo_plans`, se ve vacío y el siguiente guardado reemplaza el plan real. Los planes guiados tienen el mismo riesgo (`core/coach.js` ignora el error).
+1. Pliometría guarda solo las series marcadas.
+2. Empezar otra sesión de pliometría pide confirmación si hay una pendiente.
+3. Gimnasio exige membresía (o acceso libre / equipo) y app sin pausa.
+4. Membresía: vale la regla de **30 días desde la aprobación** (decidida el 30/11/2026); renovar antes de vencer suma los días. Está en `core/membership/rules.js` (pruebas en `tests/membership.test.js`) y la usan la app y la lista de clientes. Se puede volver a pagar cuando quedan 5 días o menos. La función SQL `admin_member_overview` aún mira el mes calendario; el panel ignora ese dato.
+5. Admin → Eventos usa la fecha local al crear y editar.
+6. Si no cargan el plan de pliometría o los datos de los planes guiados, se avisa con «Reintentar» y no se guarda encima.
 
 ### Medias
 
-7. Fechas en UTC (en Bolivia cambian a las 20:00): fin del acceso libre (`app.js`, `home.js`), mes en la lista de clientes (`admin_member_overview`), unirse a un reto el último día, recordatorios y fecha inicial de un evento nuevo. En la app usar `today()` de `core/common.js`.
+7. Fechas en UTC (en Bolivia cambian a las 20:00): fin del acceso libre (`app.js`, `home.js`), unirse a un reto el último día y recordatorios. En la app usar `today()` de `core/common.js`.
 8. Borrar una carrera borra sus fotos aunque estén publicadas en el perfil: queda la publicación sin imagen.
 9. Borrar una actividad o sesión (socio o admin) no quita su tarjeta compartida del Club; el admin tampoco borra sus fotos.
 10. Admin → eliminar cuenta: los archivos en subcarpetas no se borran, y los demás se borran antes de eliminar la cuenta (si eso falla, ya se perdieron).
-11. Si una consulta falla, varias pantallas se rompen en vez de avisar (`const { data: x = [] }` no sirve cuando llega `null`): Membresía, Perfil, perfil público, Club, rutinas de pliometría y Admin → Pagos.
+11. Si una consulta falla, varias pantallas se rompen en vez de avisar (`const { data: x = [] }` no sirve cuando llega `null`): Perfil, perfil público, Club y Admin → Pagos.
 12. Calendario de Inicio: en los días 29, 30 y 31 las flechas pueden saltar o repetir meses (comprobado: 31/01 «siguiente» → marzo; 31/12 «anterior» → diciembre).
 13. Perfil público: desde el rango Esmeralda III no aparece la insignia (comprobado: `rankByName` busca solo hasta 2000).
 14. Gimnasio no tiene botón para descartar una sesión empezada.
@@ -162,7 +162,7 @@ Cómo se revisó: lectura del código y arnés con datos falsos (44 pantallas de
 
 ## Lo que falta
 
-1. Corregir las fallas de arriba (empezar por las graves) y los pendientes de `SEGURIDAD_LOCAL.md` (solo en la PC del proyecto).
+1. Corregir las fallas medias y menores de arriba y los pendientes de `SEGURIDAD_LOCAL.md` (solo en la PC del proyecto).
 2. Comprobar con una cuenta de prueba que el administrador puede restablecer la contraseña.
 3. Revisar plan y copias de seguridad de Supabase (recomendado Pro).
 4. En Súper Admin: subir el QR de la app y confirmar sus fechas.

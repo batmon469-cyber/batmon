@@ -22,8 +22,9 @@ import { showNewPassword } from './features/auth/new-password.js';
 import { syncGoogleAvatar } from './core/avatar.js';
 import { $, esc } from './core/dom.js';
 import { registerScreens } from './core/router.js';
+import { membershipState } from './core/membership/rules.js';
 import { renderNotifications } from './features/notifications/notifications.js';
-import { membershipStatus, onAuthChange, signOut } from './core/session/data.js';
+import { membershipRows, onAuthChange, signOut } from './core/session/data.js';
 import { appStatus, isSuperAdmin } from './core/billing/data.js';
 import { startBillingWatch } from './ui/billing-watch.js'; // trae también ui/billing.css
 import { showLockScreen } from './ui/lock-screen.js';
@@ -47,7 +48,7 @@ async function boot(user) {
   try {
   const requests = Promise.all([
     profileById(user.id),
-    membershipStatus(user.id),
+    membershipRows(user.id),
     userModules(user.id),
     appModules(),
     themePolicy(),
@@ -55,7 +56,7 @@ async function boot(user) {
     isSuperAdmin(),
   ]);
   // Con datos recordados no se espera para siempre a un servidor que no contesta.
-  const [{ data: profile, error: profileError }, { data: membership, error: membershipError }, { data: moduleRows }, { data: globalRows }, { data: appearance }, status, isSuper] = await (remembered ? withTimeout(requests, 12000) : requests);
+  const [{ data: profile, error: profileError }, { data: memberships, error: membershipError }, { data: moduleRows }, { data: globalRows }, { data: appearance }, status, isSuper] = await (remembered ? withTimeout(requests, 12000) : requests);
   // Sin esto, un fallo de red mandaba a un socio ya registrado a «completar su perfil».
   if (profileError && profileError.code !== 'PGRST116') throw profileError;
   if (membershipError) throw membershipError;
@@ -78,7 +79,7 @@ async function boot(user) {
   const modules = Object.fromEntries(Object.keys(globals).map(key => [key, globals[key] && members[key] !== false]));
   await syncGoogleAvatar(user, profile);
   const paused = mode === 'paused';
-  setCtx({ user, profile, isSuper, paused, isAdmin: ['admin', 'socio'].includes(profile?.role), canRegister: !paused && (['admin', 'socio'].includes(profile?.role) || membership?.status === 'approved' || (!!profile?.access_override && (!profile?.access_until || profile.access_until >= new Date().toISOString().slice(0, 10)))), modules, themePolicy: appearance?.theme_policy || 'choice' });
+  setCtx({ user, profile, isSuper, paused, isAdmin: ['admin', 'socio'].includes(profile?.role), canRegister: !paused && (['admin', 'socio'].includes(profile?.role) || membershipState(memberships).active || (!!profile?.access_override && (!profile?.access_until || profile.access_until >= new Date().toISOString().slice(0, 10)))), modules, themePolicy: appearance?.theme_policy || 'choice' });
   applyTheme();
   if (!hasMemberIdentity(profile)) {
     $('#tabs').hidden = true;
