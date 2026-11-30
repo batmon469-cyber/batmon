@@ -56,11 +56,12 @@ export async function renderSharedFeed(box, ctx) {
   const { data: edges = [], error: fe } = await acceptedFriendPairs(me);
   if (fe) { box.innerHTML = `<div class="card warn">No se pudieron cargar las actividades: ${esc(fe.message)}</div>`; return; }
   const owners = [me, ...edges.map((e) => (e.requester === me ? e.addressee : e.requester))];
-  const [{ data: acts, error }, { data: directory = [] }] = await Promise.all([
+  const [{ data: acts, error }, { data: directoryRows }] = await Promise.all([
     sharedActivitiesBy(owners),
     profileDirectory(),
   ]);
   if (error) { box.innerHTML = `<div class="card warn">Aún no se pueden mostrar actividades compartidas. Falta aplicar la migración 0023 en Supabase. (${esc(error.message)})</div>`; return; }
+  const directory = directoryRows || [];
   if (!acts.length) { box.innerHTML = '<div class="card profile-empty">Todavía no hay actividades compartidas. Al terminar una carrera o sesión puedes activar «Compartir actividad» y aparecerá aquí para ti y tus amigos.</div>'; return; }
 
   // Las que compartiste antes pueden venir con datos incompletos: se completan con la carrera original (solo se puede leer la tuya).

@@ -159,11 +159,12 @@ const badgeMarkup = (c) => `<span class="reto-badge" aria-hidden="true">${c.badg
 export const challengeHref = (id) => `#reto/${id}`;
 
 export async function renderChallenges(box, ctx) {
-  const [{ data: challenges = [], error }, { data: joined = [] }, { data: parts = [] }] = await Promise.all([
+  const [{ data: challenges, error }, { data: joined, error: joinedError }, { data: parts, error: partsError }] = await Promise.all([
     listChallenges(),
     myChallengeIds(ctx.user.id),
     allChallengeParticipants(),
   ]);
+  if (!error && (joinedError || partsError)) { box.innerHTML = '<div class="card warn">No se pudieron cargar los retos. Revisa tu conexión.</div>'; return; }
   if (error) { box.innerHTML = `<div class="card warn">No se pudieron cargar los retos. Comprueba que esté aplicada la migración 0015: ${esc(error.message)}</div>`; return; }
   const joinedIds = new Set(joined.map((r) => r.challenge_id)), counts = new Map();
   parts.forEach((r) => counts.set(r.challenge_id, (counts.get(r.challenge_id) || 0) + 1));
@@ -190,12 +191,12 @@ export async function renderChallenges(box, ctx) {
 /* ───────────── Página de reto (#reto/<id>) ───────────── */
 export async function renderChallengePage(view, ctx, id) {
   view.innerHTML = '<p class="card muted">Cargando reto…</p>';
-  const [{ data: c, error }, { data: ranking = [] }, { data: mine }] = await Promise.all([
+  const [{ data: c, error }, { data: ranking, error: rankError }, { data: mine, error: mineError }] = await Promise.all([
     challengeById(id),
     challengeLeaderboard(id),
     myChallengeEntry(ctx.user.id, id),
   ]);
-  if (error || !c) { view.innerHTML = '<div class="card warn">No se pudo abrir el reto.</div><button class="btn ghost" type="button" id="rp-back-err">Volver</button>'; $('#rp-back-err', view).onclick = goBack; return; }
+  if (error || rankError || mineError || !c) { view.innerHTML = '<div class="card warn">No se pudo abrir el reto.</div><button class="btn ghost" type="button" id="rp-back-err">Volver</button>'; $('#rp-back-err', view).onclick = goBack; return; }
   const st = status(c), me = ranking.find((r) => r.user_id === ctx.user.id), score = Number(me?.score || 0), goal = Number(c.goal_value), pct = Math.min(100, Math.round(score / goal * 100));
   view.innerHTML = `<article class="reto-page"><div class="reto-page__top"><button type="button" class="event-page__round" id="rp-back" aria-label="Volver">${ICON.back}</button></div>
     <div class="reto-page__head">${badgeMarkup(c)}<span class="ev-chip">${esc(DISC[c.discipline] || c.discipline)} · ${st}</span><h1 class="event-page__title">${esc(c.title)}</h1></div>

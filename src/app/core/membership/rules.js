@@ -1,6 +1,7 @@
 // Regla de la membresía: cada pago aprobado da 30 días desde su aprobación.
 // Si se renueva antes de vencer, los 30 días nuevos se suman al final de los que quedan.
 export const MEMBERSHIP_DAYS = 30;
+export const MEMBERSHIP_PRICE_BS = 200; // la base de datos usa el mismo valor por defecto en memberships.amount_bs
 export const RENEW_DAYS = 5; // se puede volver a pagar cuando quedan estos días o menos
 const DAY = 86400000;
 
@@ -19,6 +20,9 @@ export function membershipState(rows, now = Date.now()) {
   const latest = [...list].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0] || null;
   return { active, until: end ? new Date(end) : null, daysLeft, pending, latest, canPay: !pending && (!active || daysLeft <= RENEW_DAYS) };
 }
+
+/** Acceso sin pago vigente; `day` es la fecha local (YYYY-MM-DD) y el último día todavía vale. */
+export const hasFreeAccess = (profile, day) => Boolean(profile?.access_override) && (!profile.access_until || profile.access_until >= day);
 
 /** Resumen para la lista de clientes del panel. */
 export function membershipLabel(rows, now) {

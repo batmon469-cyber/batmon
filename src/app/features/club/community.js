@@ -44,11 +44,12 @@ async function renderActivity(box, ctx) {
   if (friendError) { box.innerHTML = `<div class="card warn">No se cargó la actividad: ${esc(friendError.message)}</div>`; return; }
   const friendIds = edges.map(row => row.requester === ctx.user.id ? row.addressee : row.requester);
   const ownerIds = [ctx.user.id, ...friendIds];
-  const [{ data: allPosts = [], error }, { data: directory = [] }] = await Promise.all([
+  const [{ data: allPosts, error }, { data: directoryRows }] = await Promise.all([
     feedPosts(ownerIds),
     profileDirectory(),
   ]);
   if (error) { box.innerHTML = `<div class="card warn">No se pudo cargar el muro: ${esc(error.message)}</div>`; return; }
+  const directory = directoryRows || [];
   const posts = allPosts.filter((post) => post.published !== false);
   if (!posts.length) {
     box.innerHTML = `${shareButton()}<div class="card profile-empty">Aún no hay publicaciones tuyas ni de tus amigos. Comparte una foto o video de entrenamiento para iniciar el muro.</div>`;
@@ -137,7 +138,7 @@ function shareButton() {
 function bindShareButton(box, ctx) {
   const open = $('[data-share-open]', box); if (!open) return;
   open.onclick = async () => {
-    const { data: closeRows = [] } = await closeFriends();
+    const closeRows = (await closeFriends()).data || [];
     const modal = openSheet(`<div class="sheet-h"><h2>Compartir entrenamiento</h2>${closeButton()}</div>
       <form id="community-publish" class="community-publish"><label>Disciplina<select name="module_key">${MODULES.filter(([key])=>ctx.modules?.[key]).map(([key,title])=>`<option value="${key}">${title}</option>`).join('')}</select></label><label>Foto o video<input type="file" name="media" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime" required></label><label>Descripción<input name="caption" maxlength="500" placeholder="¿Qué entrenaste hoy?"></label>
         <fieldset class="share-audience"><legend>¿Quién puede verlo?</legend>
@@ -176,15 +177,15 @@ async function renderMembers(box, ctx) {
   if(directoryError||friendError){box.innerHTML=`<div class="card warn">No se pudo cargar el directorio: ${esc(directoryError?.message||friendError?.message||'')}</div>`;return;}
   const edgeByPerson=new Map();
   for(const edge of edges){const other=edge.requester===ctx.user.id?edge.addressee:edge.requester;edgeByPerson.set(other,edge);}
-  const {data:closeRows=[]}=await closeFriends();
+  const closeRows=(await closeFriends()).data||[];
   const closeSet=new Set(closeRows.map(row=>row.friend));
   const avatars=await Promise.all(people.map(async person=>[person.id,await avatarSrc(person,1800)]));
   const avatarMap=new Map(avatars);
-  box.innerHTML=`<p class="muted">Sigue a los socios del club. Las publicaciones solo se ven entre quienes se siguen y aceptan. Elige a tus mejores amigos en Editar perfil.</p><div class="community-members">${people.map(person=>{
+  box.innerHTML=`<p class="muted">Agrega como amigos a los socios del club. Las publicaciones solo se ven entre amigos. Elige a tus mejores amigos en Editar perfil.</p><div class="community-members">${people.map(person=>{
     const relation=edgeByPerson.get(person.id), incoming=relation?.status==='pending'&&relation.addressee===ctx.user.id, outgoing=relation?.status==='pending'&&relation.requester===ctx.user.id, accepted=relation?.status==='accepted';
     const avatar=avatarMap.get(person.id), initials=initialsOf(person.full_name);
     const view=`<button type="button" class="btn sm ghost" data-view-profile="${person.id}">Ver perfil</button>`;
-    const action=incoming?`<span class="member-actions"><button class="btn sm" data-accept-friend="${relation.id}">Aceptar</button>${view}</span>`:accepted?`<span class="member-actions">${view}<button class="link" data-remove-friend="${relation.id}">Dejar de seguir</button></span>`:outgoing?`<span class="member-actions"><span class="muted">Solicitud enviada</span>${view}</span>`:`<span class="member-actions"><button class="btn sm" data-add-friend="${person.id}">Seguir</button>${view}</span>`;
+    const action=incoming?`<span class="member-actions"><button class="btn sm" data-accept-friend="${relation.id}">Aceptar</button>${view}</span>`:accepted?`<span class="member-actions">${view}<button class="link" data-remove-friend="${relation.id}">Quitar amigo</button></span>`:outgoing?`<span class="member-actions"><span class="muted">Solicitud enviada</span><button class="link" data-cancel-friend="${relation.id}">Cancelar solicitud</button>${view}</span>`:`<span class="member-actions"><button class="btn sm" data-add-friend="${person.id}">Agregar amigo</button>${view}</span>`;
     return `<article class="card community-member"><button type="button" class="community-avatar" data-avatar="${person.id}" aria-label="Ver foto">${avatar?avatarImg(avatar):esc(initials)}</button><b>${esc(person.full_name||'Socio Batmon')}</b>${action}</article>`;
   }).join('')||'<p class="card muted">No hay otros miembros disponibles.</p>'}</div>`;
   box.querySelectorAll('[data-avatar]').forEach(b=>b.onclick=()=>openPhotoViewer(avatarMap.get(b.dataset.avatar),people.find(x=>x.id===b.dataset.avatar)?.full_name||''));
@@ -197,11 +198,15 @@ async function renderMembers(box, ctx) {
   box.querySelectorAll('[data-view-profile]').forEach(b=>b.onclick=()=>openPublicProfile(b.dataset.viewProfile));
   box.querySelectorAll('[data-add-friend]').forEach(button=>button.onclick=async()=>{
     button.disabled=true;const {error}=await sendFriendRequest(ctx.user.id, button.dataset.addFriend);
-    if(error){button.disabled=false;notify('No se pudo enviar la solicitud: '+error.message);return;}notify('Ahora sigues a esta persona.','success');renderCommunity(box.closest('#view')||document.querySelector('#view'),ctx);
+    if(error){button.disabled=false;notify('No se pudo enviar la solicitud: '+error.message);return;}notify('Solicitud enviada.','success');renderCommunity(box.closest('#view')||document.querySelector('#view'),ctx);
   });
   box.querySelectorAll('[data-accept-friend]').forEach(button=>button.onclick=async()=>{
     button.disabled=true;const {error}=await acceptFriendRequest(button.dataset.acceptFriend, ctx.user.id);
     if(error){button.disabled=false;notify('No se pudo aceptar: '+error.message);return;}notify('Ahora son amigos.','success');renderCommunity(box.closest('#view')||document.querySelector('#view'),ctx);
+  });
+  box.querySelectorAll('[data-cancel-friend]').forEach(button=>button.onclick=async()=>{
+    button.disabled=true;const {error}=await removeFriendship(button.dataset.cancelFriend);
+    if(error){button.disabled=false;notify('No se pudo cancelar: '+error.message);return;}notify('Solicitud cancelada.','success');renderCommunity(box.closest('#view')||document.querySelector('#view'),ctx);
   });
   box.querySelectorAll('[data-remove-friend]').forEach(button=>button.onclick=async()=>{
     if(!(await confirmDialog('¿Quitar a este amigo?','Quitar amigo')))return;

@@ -20,14 +20,19 @@ Deno.serve(async (request) => {
     if (contactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)) return json({ error: 'Escribe un correo válido o deja el campo vacío.' }, 400);
     if (password.length < 8 || password.length > 128) return json({ error: 'La contraseña debe tener al menos 8 caracteres.' }, 400);
 
-    const email = authEmailForUsername(username);
+    let email = authEmailForUsername(username);
     const admin = adminClient();
     // Comprobación previa: si no, el trigger falla y Auth devuelve un "Database error" confuso.
     for (const [column, value, label] of [['username', username, 'usuario'], ['carnet_number', carnet, 'carnet'], ['recovery_phone', phone, 'número']]) {
       const { data: taken } = await admin.from('profiles').select('id').eq(column, value).maybeSingle();
       if (taken) return json({ error: column === 'username' ? 'Ese nombre de usuario ya existe.' : `Ese ${label} ya está registrado en otra cuenta.` }, 409);
     }
-    const { data: created, error: createError } = await admin.auth.admin.createUser({
+    // El correo de contacto sirve para entrar: no puede estar en dos cuentas.
+    if (contactEmail) {
+      const { data: used } = await admin.from('profiles').select('id').eq('contact_email', contactEmail).limit(1);
+      if (used?.length) return json({ error: 'Ese correo ya está registrado en otra cuenta.' }, 409);
+    }
+    const createAccount = () => admin.auth.admin.createUser({
       email,
       email_confirm: true,
       password,
@@ -40,6 +45,13 @@ Deno.serve(async (request) => {
         contact_email: contactEmail || null,
       },
     });
+    let { data: created, error: createError } = await createAccount();
+    // El usuario está libre pero su alias interno sigue en la cuenta de quien se lo cambió: se usa otro alias.
+    if (createError && /already.*registered|email.*exists/i.test(createError.message)) {
+      const [local, domain] = email.split('@');
+      email = `${local}.${crypto.randomUUID().slice(0, 8)}@${domain}`;
+      ({ data: created, error: createError } = await createAccount());
+    }
 
     if (createError || !created.user) {
       const authError = createError?.message || '';

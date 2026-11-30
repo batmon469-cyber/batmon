@@ -15,6 +15,7 @@ const PERMS = [['pagos', 'Pagos'], ['clientes', 'Clientes'], ['modulos', 'Módul
 const ROLE_LABEL = { member: 'Cliente', socio: 'Socio', admin: 'Administrador' };
 
 const MIGRATION_HINT = '¿Aplicaste la migración 0031?';
+const CLEANUP_HINT = 'Borrado, pero no se pudo quitar del Club o borrar sus fotos. ¿Aplicaste la migración 0038?';
 
 const clientCard = (u) => `<details class="card adm-fold cl-acc" data-q="${esc(((u.full_name || '') + ' ' + (u.username || '') + ' ' + (u.email || '')).toLowerCase())}"><summary><b>${esc(u.full_name)}</b><small>${u.username ? '@' + esc(u.username) + ' · ' : ''}${u.membership ? STATUS[u.membership] : 'Sin pago'}${u.access_override ? ' · Acceso sin pago' : ''}</small></summary><div class="adm-fold__body"><span class="muted">${esc(u.email)}</span><span>${fmt(u.total_km)} km · ${u.plyo_sessions} sesiones · Última actividad: ${u.last_activity || '—'}</span>${u.access_override ? `<span><b>Acceso sin pago${u.access_until ? ' hasta ' + u.access_until : ''}</b></span>` : ''}<button class="btn sm" data-d="${u.id}">Editar perfil</button></div></details>`;
 
@@ -96,8 +97,8 @@ async function detalle(u) {
     const { error } = await setAccess(u.id, $('#acc-on', m).checked, $('#acc-until', m).value || null);
     if (error) notify(error.message + ' ' + MIGRATION_HINT); else { u.access_override = $('#acc-on', m).checked; u.access_until = $('#acc-until', m).value || null; notify('Acceso actualizado.', 'success'); }
   };
-  m.querySelectorAll('[data-da]').forEach((b) => (b.onclick = async () => { if (!(await confirmDialog('¿Borrar esta actividad?', 'Borrar actividad'))) return; const { error } = await deleteActivity(b.dataset.da); if (error) notify(error.message); else { m.remove(); detalle(u); } }));
-  m.querySelectorAll('[data-dw]').forEach((b) => (b.onclick = async () => { if (!(await confirmDialog('¿Borrar esta sesión?', 'Borrar sesión'))) return; const { error } = await deleteWorkout(b.dataset.dw); if (error) notify(error.message); else { m.remove(); detalle(u); } }));
+  m.querySelectorAll('[data-da]').forEach((b) => (b.onclick = async () => { if (!(await confirmDialog('¿Borrar esta actividad?', 'Borrar actividad'))) return; const { error, cleanupError } = await deleteActivity(b.dataset.da, acts.find((a) => a.id === b.dataset.da)?.activity_photos); if (error) notify(error.message); else { if (cleanupError) notify(CLEANUP_HINT); m.remove(); detalle(u); } }));
+  m.querySelectorAll('[data-dw]').forEach((b) => (b.onclick = async () => { if (!(await confirmDialog('¿Borrar esta sesión?', 'Borrar sesión'))) return; const { error, cleanupError } = await deleteWorkout(b.dataset.dw); if (error) notify(error.message); else { if (cleanupError) notify(CLEANUP_HINT); m.remove(); detalle(u); } }));
   m.querySelectorAll('[data-module]').forEach((input) => (input.onchange = async () => {
     const key = input.dataset.module; const { error } = await saveUserModule(u.id, key, input.checked, me.id);
     if (error) { input.checked = !input.checked; notify(`No se pudo actualizar el módulo: ${error.message}`); }
@@ -109,13 +110,15 @@ async function detalle(u) {
   const np = $('#newpass-user', m); if (np) np.onclick = () => openPasswordReset(u);
   const rm = $('#rmuser', m); if (rm) rm.onclick = async () => {
     if (!(await confirmDialog(`Se borrará la cuenta de ${u.full_name} y todos sus datos.`, 'Eliminar cuenta'))) return;
-    const gone = [];
-    for (const bucket of ['receipts', 'profile-media']) {
-      const { data: files } = await listUserFiles(u.id, bucket);
-      const paths = (files || []).map((f) => `${u.id}/${f.name}`);
-      if (paths.length) { const { error: rmError } = await removeFiles(bucket, paths); if (rmError) gone.push(rmError.message); }
-    }
+    // Primero se anotan los archivos y se borra la cuenta: si eso falla, no se pierde nada.
+    const files = await Promise.all(['receipts', 'profile-media'].map(async (bucket) => ({ bucket, ...(await listUserFiles(u.id, bucket)) })));
+    const unlisted = files.find((f) => f.error);
+    if (unlisted) { notify('No se pudieron revisar sus archivos; no se borró nada: ' + unlisted.error.message); return; }
     const { error } = await deleteUser(u.id);
-    if (error) notify(error.message); else { notify(gone.length ? 'Cuenta borrada; algunos archivos no se pudieron borrar: ' + gone[0] : 'Cuenta y datos eliminados.', gone.length ? undefined : 'success'); refresh(); }
+    if (error) notify(error.message); else {
+      const gone = [];
+      for (const { bucket, paths } of files) {
+        for (let i = 0; i < paths.length; i += 100) { const { error: rmError } = await removeFiles(bucket, paths.slice(i, i + 100)); if (rmError) gone.push(rmError.message); }
+      } notify(gone.length ? 'Cuenta borrada; algunos archivos no se pudieron borrar: ' + gone[0] : 'Cuenta y datos eliminados.', gone.length ? undefined : 'success'); refresh(); }
   };
 }

@@ -1,5 +1,5 @@
 import { openShredder } from '../../ui/shredder.js';
-import { draft, closeButton, num, notify, today, fmt } from '../../core/common.js';
+import { draft, closeButton, num, notify, today, fmt, confirmDialog } from '../../core/common.js';
 import { openSheet as modal } from '../../ui/sheet.js';
 import { esc, $ } from '../../core/dom.js';
 import { createTrainingWorkout, createWorkoutSets, deleteWorkout, listTrainingExercises, recentTrainingWorkouts, saveTrainingPlan, trainingHistory } from './data.js';
@@ -116,7 +116,7 @@ function drawWorkout(box, view, ctx) {
     ${W.items.map((item, i) => drawExerciseCard(item, i)).join('')}
     <button class="btn ghost" id="add-training-exercise" type="button">+ Agregar ejercicio</button>
     <div class="card rest-control"><b>Temporizador de descanso</b><div class="quick-actions"><button class="btn sm ghost" id="start-rest" type="button">Iniciar 60 s</button><button class="btn sm ghost" id="stop-rest" type="button">Detener</button><strong id="rest-clock" aria-live="polite">01:00</strong></div></div>
-    <button class="btn" id="save-training" type="button">Guardar entrenamiento</button><p class="msg" id="training-msg"></p>`;
+    <button class="btn" id="save-training" type="button">Guardar entrenamiento</button><button class="link" id="discard-training" type="button">Descartar sesión</button><p class="msg" id="training-msg"></p>`;
   $('#training-date', box).oninput = (e) => { W.date = e.target.value; save(); };
   $('#training-duration', box).oninput = (e) => { W.duration = e.target.value; save(); };
   $('#training-rpe', box).oninput = (e) => { W.rpe = e.target.value; save(); };
@@ -135,6 +135,7 @@ function drawWorkout(box, view, ctx) {
   $('#start-rest', box).onclick = () => runRestTimer(box);
   $('#stop-rest', box).onclick = () => { clearInterval(restInterval); $('#rest-clock', box).textContent = '01:00'; };
   $('#save-training', box).onclick = () => saveWorkout(box, view, ctx);
+  $('#discard-training', box).onclick = () => confirmDialog('¿Descartar esta sesión sin guardarla?', 'Descartar sesión').then((ok) => { if (!ok) return; clearInterval(restInterval); draft.del(draftKey()); W = null; renderTraining(view, ctx); });
 }
 
 function drawExerciseCard(item, i) {

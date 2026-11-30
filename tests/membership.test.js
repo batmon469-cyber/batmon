@@ -1,7 +1,7 @@
 // Regla de la membresía: 30 días desde la aprobación.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { membershipLabel, membershipState } from '../src/app/core/membership/rules.js';
+import { hasFreeAccess, membershipLabel, membershipState } from '../src/app/core/membership/rules.js';
 
 const at = (s) => new Date(`${s}T12:00:00Z`).getTime();
 const paid = (approved, extra = {}) => ({ status: 'approved', approved_at: `${approved}T12:00:00Z`, created_at: `${approved}T10:00:00Z`, ...extra });
@@ -33,4 +33,11 @@ test('la lista de clientes usa la misma regla', () => {
   assert.equal(membershipLabel([paid('2026-11-25')], at('2026-12-01')), 'approved');
   assert.equal(membershipLabel([paid('2026-09-01')], at('2026-12-01')), null);
   assert.equal(membershipLabel([{ status: 'rejected', created_at: '2026-11-30T10:00:00Z' }], at('2026-12-01')), 'rejected');
+});
+
+test('el acceso libre vale hasta el último día incluido', () => {
+  const profile = { access_override: true, access_until: '2026-11-30' };
+  assert.equal(hasFreeAccess(profile, '2026-11-30'), true);
+  assert.equal(hasFreeAccess(profile, '2026-12-01'), false);
+  assert.equal(hasFreeAccess({ access_override: false }, '2026-11-30'), false);
 });

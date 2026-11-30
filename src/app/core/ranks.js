@@ -34,6 +34,9 @@ export function rankFor(points) {
   };
 }
 
+/** Rango a partir de su nombre («Oro II»); null si no existe. */
+export const rankByName = (name) => LADDER.map((step) => rankFor(step.from)).find((r) => r.name === name) || null;
+
 export const rankBadge = (rank, size = 28) => `<img class="rank-badge" src="${rank.icon}" alt="Rango ${rank.name}" width="${size}" height="${size}" loading="lazy">`;
 
 export const TIER_POINTS = { bronze: 10, silver: 25, gold: 60 };

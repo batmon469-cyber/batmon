@@ -20,28 +20,32 @@ Deno.serve(async (request) => {
 
     const admin = adminClient();
     const profileQuery = admin.from('profiles').select('id,username');
-    const { data: profile } = isEmail
-      ? await profileQuery.eq('contact_email', identifier.toLowerCase()).maybeSingle()
-      : await profileQuery.eq('username', username).maybeSingle();
-    if (!profile) return json({ error: 'Usuario o contraseña incorrectos.' }, 401);
+    // Puede haber cuentas antiguas con el mismo correo de contacto: entra la que acepte la contraseña.
+    const { data: profiles } = isEmail
+      ? await profileQuery.eq('contact_email', identifier.toLowerCase()).limit(3)
+      : await profileQuery.eq('username', username).limit(1);
 
-    const { data: account, error: accountError } = await admin.auth.admin.getUserById(profile.id);
-    if (accountError || !account?.user) return json({ error: 'Usuario o contraseña incorrectos.' }, 401);
+    let authResponse: Response | null = null;
+    for (const profile of profiles || []) {
+      const { data: account, error: accountError } = await admin.auth.admin.getUserById(profile.id);
+      if (accountError || !account?.user) continue;
 
-    // Existing phone-auth accounts keep working while new accounts use a
-    // project-local email alias and no longer depend on Phone Auth.
-    const legacyPhone = account.user.phone && account.user.user_metadata?.auth_mode !== 'username';
-    const credentials = legacyPhone
-      ? { phone: account.user.phone, password }
-      : { email: account.user.email || authEmailForUsername(username), password };
+      // Existing phone-auth accounts keep working while new accounts use a
+      // project-local email alias and no longer depend on Phone Auth.
+      const legacyPhone = account.user.phone && account.user.user_metadata?.auth_mode !== 'username';
+      const credentials = legacyPhone
+        ? { phone: account.user.phone, password }
+        : { email: account.user.email || authEmailForUsername(profile.username), password };
 
-    const authResponse = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
-      method: 'POST',
-      headers: { apikey: anonKey, 'Content-Type': 'application/json' },
-      body: JSON.stringify(credentials),
-    });
-    if (!authResponse.ok) {
-      const status = authResponse.status === 429 ? 429 : 401;
+      authResponse = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
+        method: 'POST',
+        headers: { apikey: anonKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify(credentials),
+      });
+      if (authResponse.ok || authResponse.status === 429) break;
+    }
+    if (!authResponse?.ok) {
+      const status = authResponse?.status === 429 ? 429 : 401;
       return json({ error: 'Usuario o contraseña incorrectos.' }, status);
     }
     const session = await authResponse.json();

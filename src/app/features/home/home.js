@@ -10,7 +10,7 @@ import { runPlanRow } from '../../core/coach/data.js';
 import { plyoPlanRow, trainingPlanRow } from '../../core/plans/data.js';
 import { unreadEventCount } from '../../core/notifications/data.js';
 import { membershipRows } from '../../core/session/data.js';
-import { membershipState } from '../../core/membership/rules.js';
+import { hasFreeAccess, membershipState } from '../../core/membership/rules.js';
 
 /* ---------------- Calendario Neumórfico Mobile-First (cal10) ---------------- */
 let homeDayTimer = 0;
@@ -107,7 +107,7 @@ export async function renderHome(v) {
   if (currentMembership?.status) localStorage.setItem(seenKey, currentMembership.status);
   const statusNotice = previousStatus && currentMembership?.status && previousStatus !== currentMembership.status && ['approved', 'rejected'].includes(currentMembership.status)
     ? `<div class="card ${currentMembership.status === 'approved' ? 'okbox' : 'alertbox'}">${currentMembership.status === 'approved' ? '¡Tu pago fue aprobado! Ya puedes registrar entrenamientos.' : 'Tu pago fue rechazado. Revisa el comprobante y vuelve a enviarlo desde Membresía.'}</div>` : '';
-  const membershipNotice = membershipResult.error ? '<div class="card warn">No se pudo consultar el estado de tu membresía.</div>' : (ctx.isAdmin || (ctx.profile?.access_override && (!ctx.profile.access_until || ctx.profile.access_until >= new Date().toISOString().slice(0, 10)))) || membership.active ? '' : membership.pending
+  const membershipNotice = membershipResult.error ? '<div class="card warn">No se pudo consultar el estado de tu membresía.</div>' : (ctx.isAdmin || hasFreeAccess(ctx.profile, todayIso)) || membership.active ? '' : membership.pending
     ? '<div class="card warn">Tu pago está pendiente de aprobación.</div>'
     : '<div class="card alertbox">No tienes una membresía activa. <a href="#membresia">Ver membresía</a></div>';
   const recentUnavailable = (activityResult.error || workoutResult.error) && !recentItems.length;

@@ -72,10 +72,11 @@ export async function pagos() {
     await appPago($('#app-pago'));
     return;
   }
-  const [{ data: mems = [] }, { data: profs = [] }] = await Promise.all([
+  const [{ data: mems, error: memError }, { data: profs, error: profError }] = await Promise.all([
     listMemberships(),
     listProfileNames(),
   ]);
+  if (memError || profError) { $('#body').innerHTML = `${sections(false)}<p class="card warn">No se pudieron cargar los pagos: ${esc((memError || profError).message)}</p>`; return; }
   const name = Object.fromEntries(profs.map((p) => [p.id, p.full_name]));
   const urls = await signedProofs(mems);
   const pending = mems.filter((m) => m.status === 'pending');

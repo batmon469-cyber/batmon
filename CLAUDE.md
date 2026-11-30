@@ -44,7 +44,7 @@ npm run check     # pruebas (arquitectura, cobros, membresía, GPS) + build
 
 - Arnés con datos falsos: `/tests/harness/` y `/tests/harness/?admin`; en consola `snapshot('x')`, `compare('x')`, `smoke()`. Parámetros: `?club`, `?dias=-3`, `?prorroga=5`, `?modo=paused|blocked`.
 - El nombre en `package.json` sigue siendo `fluid-cursor`.
-- Base de datos: `supabase/schema.sql` + `supabase/migrations/0002…0037`. Desde aquí solo hay clave pública: los cambios de base de datos o del panel de Supabase los ejecuta una persona (o su agente de navegador) con las instrucciones que se le preparen.
+- Base de datos: `supabase/schema.sql` + `supabase/migrations/0002…0038`. Desde aquí solo hay clave pública: los cambios de base de datos o del panel de Supabase los ejecuta una persona (o su agente de navegador) con las instrucciones que se le preparen.
 - `bat-work/` es el taller del murciélago 3D.
 
 ## Roles
@@ -68,7 +68,7 @@ Pestañas: **Inicio, Club, Entrenamiento, Perfil**. Rutas: `#inicio #club #train
 | Club · Actividad | Actividades compartidas con fotos y mapa, «me gusta», comentarios; publicaciones con foto o video (≤30 MB) para amigos o mejores amigos | `club/` |
 | Club · Eventos | Lista, página con mapa, confirmar asistencia, asistentes, usar la ruta en Running, compartir | `club/` |
 | Club · Retos | Filtros, unirse o salir, tabla de posiciones, premio en logros e insignia | `club/` |
-| Club · Miembros | Directorio, solicitudes de seguimiento, perfiles | `club/` |
+| Club · Miembros | Directorio, solicitudes de amistad, perfiles | `club/` |
 | Entrenamiento | Tarjetas de las disciplinas activas para la persona | `training/hub.js` |
 | Running | GPS en vivo, pausa automática, guardado sin conexión, tramos sin señal estimados (línea punteada), rutas, historial, progreso, plan guiado, editar y publicar, imagen para descargar | `running/` |
 | Ciclismo y Natación | Solo registro manual e historial | `running/ui.js` |
@@ -116,7 +116,7 @@ Archivos (buckets): `receipts, profile-media, event-media, exercise-media, payme
 
 ## Revisión de errores — 29/11/2026
 
-Cómo se revisó: lectura del código y arnés con datos falsos (44 pantallas de la app y 54 del panel abren sin errores). **No** se probó contra Supabase real ni en un teléfono. Sin revisar a fondo: animaciones 3D de la landing, editor de la imagen para compartir y selectores de ruta y lugar. **«Comprobado»** = se reprodujo; el resto sale de leer el código. Las graves ya están corregidas (sin probar con la base real ni en un teléfono); las medias y menores siguen pendientes.
+Cómo se revisó: lectura del código y arnés con datos falsos (44 pantallas de la app y 54 del panel abren sin errores). **No** se probó contra Supabase real ni en un teléfono. Sin revisar a fondo: animaciones 3D de la landing, editor de la imagen para compartir y selectores de ruta y lugar. **«Comprobado»** = se reprodujo; el resto sale de leer el código. Las graves y las medias ya están corregidas (sin probar con la base real ni en un teléfono); las menores siguen pendientes.
 
 ### Graves — corregidas el 30/11/2026
 
@@ -127,19 +127,22 @@ Cómo se revisó: lectura del código y arnés con datos falsos (44 pantallas de
 5. Admin → Eventos usa la fecha local al crear y editar.
 6. Si no cargan el plan de pliometría o los datos de los planes guiados, se avisa con «Reintentar» y no se guarda encima.
 
-### Medias
+### Medias — corregidas el 30/11/2026
 
-7. Fechas en UTC (en Bolivia cambian a las 20:00): fin del acceso libre (`app.js`, `home.js`), unirse a un reto el último día y recordatorios. En la app usar `today()` de `core/common.js`.
-8. Borrar una carrera borra sus fotos aunque estén publicadas en el perfil: queda la publicación sin imagen.
-9. Borrar una actividad o sesión (socio o admin) no quita su tarjeta compartida del Club; el admin tampoco borra sus fotos.
-10. Admin → eliminar cuenta: los archivos en subcarpetas no se borran, y los demás se borran antes de eliminar la cuenta (si eso falla, ya se perdieron).
-11. Si una consulta falla, varias pantallas se rompen en vez de avisar (`const { data: x = [] }` no sirve cuando llega `null`): Perfil, perfil público, Club y Admin → Pagos.
-12. Calendario de Inicio: en los días 29, 30 y 31 las flechas pueden saltar o repetir meses (comprobado: 31/01 «siguiente» → marzo; 31/12 «anterior» → diciembre).
-13. Perfil público: desde el rango Esmeralda III no aparece la insignia (comprobado: `rankByName` busca solo hasta 2000).
-14. Gimnasio no tiene botón para descartar una sesión empezada.
-15. «Seguir» envía una solicitud pero dice «Ahora sigues a esta persona»; se mezclan seguidores, seguidos y amigos, y no se puede cancelar una solicitud enviada.
-16. Al cambiar de usuario, nadie puede registrar el nombre anterior aunque figure libre. Si dos perfiles tienen el mismo correo de contacto, falla el ingreso con ese correo.
-17. QR del club vencido: se oculta la imagen pero se puede enviar el comprobante. El precio (200 Bs) está fijo en el código.
+7. Las fechas se cuentan con el día de Bolivia (acceso libre en la app; unirse a retos y recordatorios en `0038`).
+8 y 9. Borrar una actividad o sesión quita su tarjeta del Club y borra solo las fotos que nadie más usa (`deleteWithShare` en `core/share/data.js`; en el panel, función `admin_release_share`).
+10. Eliminar cuenta borra los archivos después de la cuenta e incluye las subcarpetas.
+11. Perfil, perfil público, Club y Admin → Pagos avisan si una consulta falla.
+12. Las flechas del calendario ya no saltan meses.
+13. La insignia aparece en todos los rangos (`rankByName` en `core/ranks.js`).
+14. Gimnasio tiene «Descartar sesión».
+15. Un solo término, «amigos»: «Agregar amigo», «Cancelar solicitud», «Quitar amigo» y un solo contador.
+16. Un usuario liberado se puede volver a registrar, no se repite el correo de contacto y entrar con un correo repetido ya no falla.
+17. Con el QR vencido no se envían comprobantes (queda el efectivo). El precio se define en `MEMBERSHIP_PRICE_BS` (`core/membership/rules.js`).
+
+**Pendiente en Supabase** (quitar esta nota al hacerlo): ejecutar `0038` en el SQL Editor y volver a publicar las funciones `username-signup` y `username-login`. Sin eso no rigen la parte de servidor de 7, la limpieza del panel (9) ni el 16.
+
+Por comprobar con la base real: eliminar una cuenta de prueba que tenga fotos (Supabase puede negarse a borrar un usuario dueño de archivos).
 
 ### Menores
 
@@ -162,7 +165,7 @@ Cómo se revisó: lectura del código y arnés con datos falsos (44 pantallas de
 
 ## Lo que falta
 
-1. Corregir las fallas medias y menores de arriba y los pendientes de `SEGURIDAD_LOCAL.md` (solo en la PC del proyecto).
+1. Corregir las fallas menores de arriba y los pendientes de `SEGURIDAD_LOCAL.md` (solo en la PC del proyecto).
 2. Comprobar con una cuenta de prueba que el administrador puede restablecer la contraseña.
 3. Revisar plan y copias de seguridad de Supabase (recomendado Pro).
 4. En Súper Admin: subir el QR de la app y confirmar sus fechas.

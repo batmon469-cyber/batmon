@@ -353,12 +353,12 @@ export function setupUnifiedCalendar(view, clubEvents = [], agenda = {}) {
   }, { passive: true });
 
   prevBtn.onclick = () => {
-    viewDate.setMonth(viewDate.getMonth() - 1);
+    viewDate = new Date(viewDate.getFullYear(), viewDate.getMonth() - 1, 1); // día 1: sumar un mes a un día 31 saltaba meses
     renderGrid();
   };
 
   nextBtn.onclick = () => {
-    viewDate.setMonth(viewDate.getMonth() + 1);
+    viewDate = new Date(viewDate.getFullYear(), viewDate.getMonth() + 1, 1); // día 1: sumar un mes a un día 31 saltaba meses
     renderGrid();
   };
 

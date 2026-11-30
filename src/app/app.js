@@ -22,7 +22,7 @@ import { showNewPassword } from './features/auth/new-password.js';
 import { syncGoogleAvatar } from './core/avatar.js';
 import { $, esc } from './core/dom.js';
 import { registerScreens } from './core/router.js';
-import { membershipState } from './core/membership/rules.js';
+import { hasFreeAccess, membershipState } from './core/membership/rules.js';
 import { renderNotifications } from './features/notifications/notifications.js';
 import { membershipRows, onAuthChange, signOut } from './core/session/data.js';
 import { appStatus, isSuperAdmin } from './core/billing/data.js';
@@ -79,7 +79,7 @@ async function boot(user) {
   const modules = Object.fromEntries(Object.keys(globals).map(key => [key, globals[key] && members[key] !== false]));
   await syncGoogleAvatar(user, profile);
   const paused = mode === 'paused';
-  setCtx({ user, profile, isSuper, paused, isAdmin: ['admin', 'socio'].includes(profile?.role), canRegister: !paused && (['admin', 'socio'].includes(profile?.role) || membershipState(memberships).active || (!!profile?.access_override && (!profile?.access_until || profile.access_until >= new Date().toISOString().slice(0, 10)))), modules, themePolicy: appearance?.theme_policy || 'choice' });
+  setCtx({ user, profile, isSuper, paused, isAdmin: ['admin', 'socio'].includes(profile?.role), canRegister: !paused && (['admin', 'socio'].includes(profile?.role) || membershipState(memberships).active || hasFreeAccess(profile, today())), modules, themePolicy: appearance?.theme_policy || 'choice' });
   applyTheme();
   if (!hasMemberIdentity(profile)) {
     $('#tabs').hidden = true;
@@ -224,6 +224,5 @@ setTimeout(() => { const snapshot = readSnapshot(); if (!booted && !ctx && snaps
 onAuthChange((event, session) => {
   if (event === 'PASSWORD_RECOVERY' && session) showNewPassword();
 });
-void today;
 autoEnhanceFileInputs();
 startResilience();

@@ -657,7 +657,7 @@ async function renderRun(view, ctx) {
 
     $('#detail-edit',dialog).onclick=()=>{const form=document.createElement('form');form.className='run-detail-sheet';form.id='manual-edit';form.innerHTML=manualFormMarkup(activity);content.replaceChildren(form);bindManual(form,activity);decorateEditForm(form,{route:routeSegments(activity),onImage:()=>{dialog.close();openShareImage(shareRun(activity),userId);}});};
 
-    $('#detail-delete',dialog).onclick=()=>{dialog.close();openShredder({name:'actividad',image:photoUrls.find(Boolean)||'',points:(routeSegments(activity)[0]||[]).map(p=>[+p.lat,+p.lon]),onCommit:async()=>{const {error:deleteError}=await deleteActivity(activity.id, userId);if(deleteError){notify(`No se pudo eliminar: ${deleteError.message}`);return;}if(activity.activity_photos?.length){const {error:storageError}=await removeMedia(activity.activity_photos);if(storageError)notify('Actividad borrada; no se pudieron eliminar sus fotos almacenadas.');}await refreshActivities();renderHistory(box);notify('Actividad eliminada.','success');}});};
+    $('#detail-delete',dialog).onclick=()=>{dialog.close();openShredder({name:'actividad',image:photoUrls.find(Boolean)||'',points:(routeSegments(activity)[0]||[]).map(p=>[+p.lat,+p.lon]),onCommit:async()=>{const {error:deleteError,cleanupError}=await deleteActivity(activity.id, userId, activity.activity_photos);if(deleteError){notify(`No se pudo eliminar: ${deleteError.message}`);return;}if(cleanupError)notify('Actividad borrada, pero no se pudo quitar del Club o borrar sus fotos.');await refreshActivities();renderHistory(box);notify('Actividad eliminada.','success');}});};
 
     if(startEditing)$('#detail-edit',dialog).click();   // al final: editar reemplaza los botones de arriba
 
@@ -724,7 +724,7 @@ async function renderOtherDiscipline(view, ctx, discipline) {
       form.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
     view.querySelectorAll('[data-other-delete]').forEach(button => button.onclick = async () => { const act = records.find(x => x.id === button.dataset.otherDelete), path = (act?.activity_photos || [])[0], image = path ? (await signedMediaUrl(path, 1800)).data?.signedUrl || '' : ''; openShredder({ name: 'actividad', image, onCommit: async () => {
-      const { error: deleteError } = await deleteActivity(button.dataset.otherDelete, ctx.user.id);
+      const { error: deleteError } = await deleteActivity(button.dataset.otherDelete, ctx.user.id, act?.activity_photos);
       if (deleteError) { notify(`No se pudo eliminar: ${deleteError.message}`); return; }
       await renderOtherDiscipline(view, ctx, discipline);
     } }); });

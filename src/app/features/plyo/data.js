@@ -2,6 +2,7 @@
 import { myId } from '../../core/session/data.js';
 import { fetchAll } from '../../core/paging.js';
 import { supabase } from '../../../supabase.js';
+import { deleteWithShare } from '../../core/share/data.js';
 import { num } from '../../core/common.js';
 
 export const listPlyoExercises = () => fetchAll(() => supabase.from('exercises').select('*').eq('category', 'plyometrics').eq('is_active', true).order('name').order('id'));
@@ -11,7 +12,7 @@ export const createPlyoWorkout = (W) => supabase.from('workouts').insert({
     source_routine_id: W.routineId || null, plan_day: W.planDay || null,
   }).select('id').single();
 export const createWorkoutSets = (rows) => supabase.from('workout_sets').insert(rows);
-export const deleteWorkout = (id) => supabase.from('workouts').delete().eq('id', id);
+export const deleteWorkout = (id) => deleteWithShare(() => supabase.from('workouts').delete().eq('id', id), id);
 export const otherPlyoWorkouts = async (id) => supabase.from('workouts').select('kind').eq('user_id', await myId()).eq('kind', 'plyometrics').neq('id', id);
 export const updateRoutineItems = (items, id) => supabase.from('plyo_routines').update({ items: items, updated_at: new Date().toISOString() }).eq('id', id);
 export const saveWeekPlan = (userId, weekPlan) => supabase.from('plyo_plans').upsert({ user_id: userId, plan: weekPlan, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });

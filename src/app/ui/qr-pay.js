@@ -17,10 +17,11 @@ export const qrDate = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('e
 /** Marco con la animación encima; `anim` vacío = QR quieto. */
 export const qrFrame = (src, anim = '') => `<div class="qr-fx" data-fx="${anim}"><div class="qr-fx__box"><img class="qr-fx__img" src="${src}" alt="Código QR para pagar"><div class="qr-fx__tiles" aria-hidden="true">${'<i></i>'.repeat(36)}</div><span class="qr-fx__line" aria-hidden="true"></span></div><span class="qr-fx__corners" aria-hidden="true"><i></i><i></i><i></i><i></i></span></div>`;
 
-/** Pone el QR vigente dentro de `box` (vista del cliente). */
+/** Pone el QR vigente dentro de `box` (vista del cliente). Devuelve false si venció: no se debe pagar con él. */
 export async function mountPaymentQr(box) {
   box.innerHTML = '<p class="muted qr-note">Cargando QR…</p>';
   const { row } = await loadPaymentQr(); // sin la migración 0034 se muestra el QR de siempre
-  if (qrExpired(row)) { box.innerHTML = `<p class="card alertbox qr-note">Este QR venció el ${qrDate(row.expires_on)}. Avisa al administrador para que lo actualice.</p>`; return; }
+  if (qrExpired(row)) { box.innerHTML = `<p class="card alertbox qr-note">Este QR venció el ${qrDate(row.expires_on)}. Avisa al administrador para que lo actualice.</p>`; return false; }
   box.innerHTML = qrFrame(qrUrl(row?.image_path), row?.animation_on ? row.animation : '') + (row?.expires_on ? `<p class="muted qr-note">Válido hasta el <b>${qrDate(row.expires_on)}</b></p>` : '');
+  return true;
 }

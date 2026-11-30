@@ -41,10 +41,32 @@ export const userActivities = (userId) => supabase.from('activities').select('*'
 export const userWorkouts = (userId) => supabase.from('workouts').select('*, workout_sets(id)').eq('user_id', userId).order('performed_on', { ascending: false }).limit(100);
 export const userMemberships = (userId) => supabase.from('memberships').select('*').eq('user_id', userId).order('period', { ascending: false }).order('created_at', { ascending: false });
 export const setAccess = (userId, override, until) => supabase.rpc('admin_set_access', { target: userId, p_override: override, p_until: until });
-export const deleteActivity = (id) => supabase.from('activities').delete().eq('id', id);
-export const deleteWorkout = (id) => supabase.from('workouts').delete().eq('id', id);
+// Tras borrar un registro se quita su tarjeta del Club y las fotos sin uso (función de la migración 0038).
+async function releaseShare(result, sourceId, photos = []) {
+  if (result.error) return result;
+  const { data, error } = await supabase.rpc('admin_release_share', { p_source: sourceId, p_photos: photos || [] });
+  if (error) return { ...result, cleanupError: error };
+  const removed = data?.length ? await removeFiles('profile-media', data) : { error: null };
+  return { ...result, cleanupError: removed.error };
+}
+export const deleteActivity = async (id, photos) => releaseShare(await supabase.from('activities').delete().eq('id', id), id, photos);
+export const deleteWorkout = async (id) => releaseShare(await supabase.from('workouts').delete().eq('id', id), id);
 export const saveUserModule = (userId, moduleKey, enabled, adminId) => supabase.from('profile_modules').upsert({ user_id: userId, module_key: moduleKey, enabled: enabled, updated_by: adminId, updated_at: new Date().toISOString() }, { onConflict: 'user_id,module_key' });
-export const listUserFiles = (userId, bucket) => supabase.storage.from(bucket).list(userId, { limit: 1000 });
+/** Rutas de todos los archivos de una carpeta, incluidas las subcarpetas. Devuelve { paths, error }. */
+export async function listUserFiles(folder, bucket) {
+  const paths = [];
+  for (let offset = 0; ; offset += 1000) {
+    const { data, error } = await supabase.storage.from(bucket).list(folder, { limit: 1000, offset });
+    if (error) return { paths, error };
+    for (const item of data) {
+      if (item.id) { paths.push(`${folder}/${item.name}`); continue; }
+      const sub = await listUserFiles(`${folder}/${item.name}`, bucket); // sin id = es una carpeta
+      if (sub.error) return { paths, error: sub.error };
+      paths.push(...sub.paths);
+    }
+    if (data.length < 1000) return { paths, error: null };
+  }
+}
 export const removeFiles = (bucket, paths) => supabase.storage.from(bucket).remove(paths);
 export const resetPassword = (userId, password) => supabase.functions.invoke('account-recovery', { body: { action: 'reset', user_id: userId, new_password: password } });
 export const deleteUser = (userId) => supabase.rpc('admin_delete_user', { target: userId });

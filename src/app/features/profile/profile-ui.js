@@ -4,7 +4,7 @@ import { openShredder } from '../../ui/shredder.js';
 import { iso, fmt, closeButton, notify, confirmDialog } from '../../core/common.js';
 import { openPhotoViewer, avatarImg, initialsOf } from '../../ui/avatar.js';
 import { openSheet, openOverlay } from '../../ui/sheet.js';
-import { rankFor } from '../../core/ranks.js';
+import { rankByName } from '../../core/ranks.js';
 import { MOD, enabledModules, LOOKS } from '../../core/modules.js';
 import { esc } from '../../core/dom.js';
 import { avatarSrc } from '../../core/avatar.js';
@@ -22,7 +22,6 @@ export const TAB_ICONS = {
 };
 const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 const DAYS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
-const rankByName = (name) => { for (let p = 0; p < 2000; p += 5) { const r = rankFor(p); if (r.name === name) return r; } return null; };
 const signed = async (path, s = 3600) => (path ? (await signedMediaUrl(path, s)).data?.signedUrl || '' : '');
 /* ───────────────────────── Progreso general interactivo ───────────────────────── */
 
@@ -202,7 +201,7 @@ export const privacyOf = (profile) => ({ photos: true, videos: true, progress: f
 
 export function mountPrivacy(box, ctx) {
   const priv = privacyOf(ctx.profile);
-  box.innerHTML = `<p class="muted">Elige qué ven los socios que te siguen cuando abren tu perfil. Tu membresía, ajustes y notificaciones nunca se muestran.</p>${PRIVACY_ITEMS.map(([k, t]) => `<label class="bf-row pf-priv"><b>${t}</b><input type="checkbox" class="share-switch" data-priv="${k}" ${priv[k] ? 'checked' : ''} aria-label="${t}"><span><i></i></span></label>`).join('')}<p class="msg" data-msg></p>`;
+  box.innerHTML = `<p class="muted">Elige qué ven tus amigos cuando abren tu perfil. Tu membresía, ajustes y notificaciones nunca se muestran.</p>${PRIVACY_ITEMS.map(([k, t]) => `<label class="bf-row pf-priv"><b>${t}</b><input type="checkbox" class="share-switch" data-priv="${k}" ${priv[k] ? 'checked' : ''} aria-label="${t}"><span><i></i></span></label>`).join('')}<p class="msg" data-msg></p>`;
   box.querySelectorAll('[data-priv]').forEach((input) => {
     input.onchange = async () => {
       input.disabled = true;
@@ -219,10 +218,11 @@ export function mountPrivacy(box, ctx) {
 export async function renderPublicProfile(v, ctx, personId) {
   v.innerHTML = '<section class="ig"><p class="muted">Cargando perfil…</p></section>';
   const me = ctx.user.id;
-  const [{ data: info, error }, { data: edges = [] }] = await Promise.all([
+  const [{ data: info, error: infoError }, { data: edgeRows, error: edgeError }] = await Promise.all([
     publicProfile(personId),
     friendshipsOf(me),
   ]);
+  const error = infoError || edgeError, edges = edgeRows || [];
   const back = () => { const from = sessionStorage.getItem('batmon_profile_from'); location.hash = '#' + (from || 'club'); };
   if (error || !info) { v.innerHTML = `<section class="ig"><button class="link" id="ig-back" type="button">← Volver</button><div class="card warn">${error ? `No se pudo cargar el perfil. ${/function|schema/i.test(error.message) ? 'Aplica la migración 0029.' : esc(error.message)}` : 'No se encontró este perfil.'}</div></section>`; v.querySelector('#ig-back').onclick = back; return; }
   if (personId === me) { location.hash = '#perfil'; return; }
@@ -232,26 +232,28 @@ export async function renderPublicProfile(v, ctx, personId) {
   const name = info.full_name || 'Socio Batmon', avatar = await avatarSrc(info, 1800), rank = info.rank_name ? rankByName(info.rank_name) : null;
   const tabs = accepted ? [['photos', 'Fotos', TAB_ICONS.photos], ['videos', 'Videos', TAB_ICONS.videos], ['progress', 'Progreso', TAB_ICONS.progress], ['logros', 'Logros', TAB_ICONS.logros]].filter(([k]) => priv[k]) : [];
   let tab = tabs[0]?.[0] || '';
-  const action = incoming ? '<button class="btn" data-accept>Aceptar</button>' : accepted ? '<button class="btn ghost" data-unfollow>Siguiendo</button>' : outgoing ? '<button class="btn ghost" disabled>Solicitud enviada</button>' : '<button class="btn" data-follow>Seguir</button>';
+  const action = incoming ? '<button class="btn" data-accept>Aceptar</button>' : accepted ? '<button class="btn ghost" data-unfollow>Amigos</button>' : outgoing ? '<span class="muted">Solicitud enviada</span><button class="btn ghost" data-cancel>Cancelar solicitud</button>' : '<button class="btn" data-follow>Agregar amigo</button>';
   v.innerHTML = `<section class="ig"><div class="ig-top"><button class="link" id="ig-back" type="button" aria-label="Volver">←</button><b>${esc(name)}</b><span></span></div>
     <div class="ig-head"><button type="button" class="ig-avatar" id="ig-avatar" aria-label="Ver foto">${avatar ? avatarImg(avatar) : esc(initialsOf(name))}</button><div class="ig-counts"><div><b>${info.posts ?? 0}</b><span>Publicaciones</span></div><div><b>${info.friends ?? 0}</b><span>Amigos</span></div></div></div>
     <div class="ig-bio"><b>${esc(name)}</b>${rank ? `<span class="ig-rank"><img src="${rank.icon}" alt="" width="18" height="18">${esc(rank.name)}</span>` : ''}</div>
     <div class="ig-actions">${action}</div>
     ${tabs.length ? `<nav class="ig-tabs" aria-label="Contenido">${tabs.map(([k, t, ic]) => `<button type="button" data-tab="${k}" class="${tab === k ? 'on' : ''}" aria-label="${t}">${ic}</button>`).join('')}</nav>` : ''}
-    <div id="ig-body">${accepted ? (tabs.length ? '' : '<div class="profile-empty">Este socio no compartió contenido en su perfil.</div>') : '<div class="profile-empty">Sigue a este socio y, cuando acepte, verás lo que comparte.</div>'}</div></section>`;
+    <div id="ig-body">${accepted ? (tabs.length ? '' : '<div class="profile-empty">Este socio no compartió contenido en su perfil.</div>') : '<div class="profile-empty">Cuando sean amigos verás lo que comparte.</div>'}</div></section>`;
   v.querySelector('#ig-back').onclick = back;
   v.querySelector('#ig-avatar').onclick = () => (avatar ? openPhotoViewer(avatar, name) : notify('Aún no tiene foto.', 'info'));
   const run = (sel, fn, ok) => { const b = v.querySelector(sel); if (b) b.onclick = async () => { b.disabled = true; const { error: e } = await fn(); if (e) { b.disabled = false; notify('No se pudo completar: ' + e.message); return; } if (ok) notify(ok, 'success'); renderPublicProfile(v, ctx, personId); }; };
-  run('[data-follow]', () => sendFriendRequest(me, personId), 'Ahora sigues a esta persona.');
+  run('[data-follow]', () => sendFriendRequest(me, personId), 'Solicitud enviada.');
+  run('[data-cancel]', () => removeFriendship(edge.id), 'Solicitud cancelada.');
   run('[data-accept]', () => acceptFriendRequest(edge.id, me), 'Ahora son amigos.');
   const un = v.querySelector('[data-unfollow]');
-  if (un) un.onclick = async () => { if (!(await confirmDialog('¿Dejar de seguir a esta persona?', 'Dejar de seguir'))) return; const { error: e } = await removeFriendship(edge.id); if (e) { notify(e.message); return; } renderPublicProfile(v, ctx, personId); };
+  if (un) un.onclick = async () => { if (!(await confirmDialog('¿Quitar a esta persona de tus amigos?', 'Quitar amigo'))) return; const { error: e } = await removeFriendship(edge.id); if (e) { notify(e.message); return; } renderPublicProfile(v, ctx, personId); };
   const body = v.querySelector('#ig-body');
   const showTab = async () => {
     v.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
     if (!tab) return;
     if (tab === 'photos' || tab === 'videos') {
-      const { data = [] } = await publicPosts(personId, tab);
+      const { data, error: postError } = await publicPosts(personId, tab);
+      if (postError) { body.innerHTML = '<div class="card warn">No se pudo cargar. Revisa tu conexión.</div>'; return; }
       await mountMediaGrid(body, ctx, { posts: data.filter((p) => p.published !== false), emptyText: tab === 'videos' ? 'Aún no hay videos.' : 'Aún no hay fotos.' });
     } else {
       body.innerHTML = '<p class="muted">Cargando…</p>';
