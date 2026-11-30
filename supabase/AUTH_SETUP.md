@@ -16,6 +16,8 @@ supabase functions deploy account-recovery
 3. Confirma que las Edge Functions tengan `SUPABASE_URL`, la clave pública (`SUPABASE_ANON_KEY` o `SUPABASE_PUBLISHABLE_KEYS`) y una clave secreta de servidor (`SUPABASE_SERVICE_ROLE_KEY` o `SUPABASE_SECRET_KEYS`). La clave secreta solo se usa en el servidor.
 4. Phone Auth y el proveedor SMS pueden quedar desactivados. Google OAuth es independiente y sigue requiriendo su configuración de proveedor si se quiere ofrecer ese botón.
 
+Cada función es un solo archivo (`index.ts`), para poder publicarla también desde el editor web de Supabase: al cambiar un ayudante repetido, cámbialo en todas.
+
 `username-signup` crea una cuenta Email/Password confirmada por servidor con un alias interno derivado del nombre de usuario, inicia la sesión y devuelve los tokens a la aplicación. El correo opcional real se guarda como dato de contacto en el perfil; el alias no se muestra en el perfil ni en el panel admin. `username-login` conserva compatibilidad con cuentas antiguas de teléfono y con el acceso previo por correo.
 
 Las cuentas antiguas de Google pueden entrar con el botón Google y luego asignar un usuario y contraseña en Perfil → Configuración. La migración 0010 habilita el nombre de usuario sin alterar el rol o la identidad existente.

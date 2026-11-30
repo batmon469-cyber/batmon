@@ -140,7 +140,7 @@ Cómo se revisó: lectura del código y arnés con datos falsos (44 pantallas de
 16. Un usuario liberado se puede volver a registrar, no se repite el correo de contacto y entrar con un correo repetido ya no falla.
 17. Con el QR vencido no se envían comprobantes (queda el efectivo). El precio se define en `MEMBERSHIP_PRICE_BS` (`core/membership/rules.js`).
 
-**Pendiente en Supabase** (quitar esta nota al hacerlo): ejecutar `0038` en el SQL Editor y volver a publicar las funciones `username-signup` y `username-login`. Sin eso no rigen la parte de servidor de 7, la limpieza del panel (9) ni el 16.
+**Pendiente en Supabase** (quitar esta nota al hacerlo): volver a publicar las funciones `username-signup` y `username-login`; sin eso no rige el 16. La migración `0038` se aplicó el 30/11/2026. Lo publicado de esas dos funciones no coincidía con el repositorio: compararlo antes de reemplazarlo.
 
 Por comprobar con la base real: eliminar una cuenta de prueba que tenga fotos (Supabase puede negarse a borrar un usuario dueño de archivos).
 

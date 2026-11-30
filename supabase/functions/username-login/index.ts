@@ -1,4 +1,53 @@
-import { adminClient, anonKey, authEmailForUsername, corsHeaders, json, normalizeUsername, supabaseUrl } from '../_shared/auth.ts';
+// Autocontenida (sin ../_shared) para poder pegarla en el editor web de Supabase, que no tiene archivos compartidos.
+import { createClient } from 'npm:@supabase/supabase-js@2';
+
+function keyFromSet(name: string): string | undefined {
+  const raw = Deno.env.get(name);
+  if (!raw) return undefined;
+  try {
+    const values = JSON.parse(raw);
+    const selected = values.default ?? Object.values(values)[0];
+    return typeof selected === 'string' ? selected : undefined;
+  } catch {
+    return raw;
+  }
+}
+
+const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
+
+const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? keyFromSet('SUPABASE_PUBLISHABLE_KEYS');
+
+const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? keyFromSet('SUPABASE_SECRET_KEYS');
+
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+  });
+}
+
+function adminClient() {
+  if (!supabaseUrl || !serviceKey) throw new Error('Faltan secretos de Supabase para el backend.');
+  return createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+}
+
+function normalizeUsername(value: unknown) {
+  return typeof value === 'string' ? value.trim().toLowerCase() : '';
+}
+
+// Supabase Auth requires an email or phone for password sessions. New Batmon
+// accounts use a deterministic internal email alias so signup never needs the
+// Phone provider or an SMS. The member's real contact email stays in profiles.
+function authEmailForUsername(username: string) {
+  const domain = new URL(supabaseUrl).hostname;
+  return `${normalizeUsername(username)}@${domain}`;
+}
 
 Deno.serve(async (request) => {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
