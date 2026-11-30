@@ -8,7 +8,7 @@ Archivos de estilo: `src/app/app.css` (app), `src/styles.css` y `src/app/*.js` (
 | Estilo | Qué aporta a BATMON |
 |---|---|
 | **Soft UI / Neumorphism** | Tarjetas, botones y controles con sombras suaves (luz arriba‑izquierda, sombra abajo‑derecha), relieves y superficies ligeramente elevadas. Al pulsar el elemento se "hunde" (sombra interior). |
-| **Textured UI** | Fondo con textura de papel / concreto fino (`/theme-light.png`, `/theme-dark.png`) sobre `body.appbody`. La superficie de las tarjetas es lisa para que el relieve se note sobre la textura. |
+| **Textured UI** | Fondo con textura de papel / concreto fino (`/theme-light.webp`, `/theme-dark.webp`) sobre `body.appbody`. La superficie de las tarjetas es lisa para que el relieve se note sobre la textura. |
 | **Monochrome Minimalism** | Solo blanco, grises y negro. Tipografía condensada (Anton) para títulos y números; Inter para texto. El único color de acento es el **negro** (en oscuro, el blanco). Rojo `#d92727` / `#fc5d7c` solo para alertas o peligro; verde `#4ecda6` solo para confirmaciones. |
 
 ### Regla de oro

@@ -11,7 +11,7 @@ import { openSheet } from '../../ui/sheet.js';
 import { openPublicProfile } from '../../core/router.js';
 import { $, esc } from '../../core/dom.js';
 import { avatarSrc } from '../../core/avatar.js';
-import { acceptFriendRequest, acceptedFriends, addCloseFriend, closeFriends, commentLikes as dbCommentLikes, friendEdges, likeComment, removeCloseFriend, removeFriendship, sendFriendRequest, unlikeComment } from '../../core/social/data.js';
+import { acceptFriendRequest, acceptedFriends, closeFriends, commentLikes as dbCommentLikes, friendEdges, likeComment, removeFriendship, sendFriendRequest, unlikeComment } from '../../core/social/data.js';
 import { profileDirectory } from '../../core/profile/data.js';
 import { removeMedia, signedMediaUrl, uploadMedia } from '../../core/media/data.js';
 import { addPostComment, createPost, deletePost, feedPosts, likePost, postComments, postReactions, unlikePost } from './data.js';
@@ -177,8 +177,6 @@ async function renderMembers(box, ctx) {
   if(directoryError||friendError){box.innerHTML=`<div class="card warn">No se pudo cargar el directorio: ${esc(directoryError?.message||friendError?.message||'')}</div>`;return;}
   const edgeByPerson=new Map();
   for(const edge of edges){const other=edge.requester===ctx.user.id?edge.addressee:edge.requester;edgeByPerson.set(other,edge);}
-  const closeRows=(await closeFriends()).data||[];
-  const closeSet=new Set(closeRows.map(row=>row.friend));
   const avatars=await Promise.all(people.map(async person=>[person.id,await avatarSrc(person,1800)]));
   const avatarMap=new Map(avatars);
   box.innerHTML=`<p class="muted">Agrega como amigos a los socios del club. Las publicaciones solo se ven entre amigos. Elige a tus mejores amigos en Editar perfil.</p><div class="community-members">${people.map(person=>{
@@ -189,12 +187,6 @@ async function renderMembers(box, ctx) {
     return `<article class="card community-member"><button type="button" class="community-avatar" data-avatar="${person.id}" aria-label="Ver foto">${avatar?avatarImg(avatar):esc(initials)}</button><b>${esc(person.full_name||'Socio Batmon')}</b>${action}</article>`;
   }).join('')||'<p class="card muted">No hay otros miembros disponibles.</p>'}</div>`;
   box.querySelectorAll('[data-avatar]').forEach(b=>b.onclick=()=>openPhotoViewer(avatarMap.get(b.dataset.avatar),people.find(x=>x.id===b.dataset.avatar)?.full_name||''));
-  box.querySelectorAll('[data-close-friend]').forEach(button=>button.onclick=async()=>{
-    const id=button.dataset.closeFriend,on=button.getAttribute('aria-pressed')==='true';button.disabled=true;
-    const {error}=on?await removeCloseFriend(ctx.user.id, id):await addCloseFriend(id);
-    if(error){button.disabled=false;notify(`No se pudo actualizar: ${error.message}`);return;}
-    notify(on?'Quitado de mejores amigos.':'Añadido a mejores amigos.','success');renderCommunity(box.closest('#view')||document.querySelector('#view'),ctx);
-  });
   box.querySelectorAll('[data-view-profile]').forEach(b=>b.onclick=()=>openPublicProfile(b.dataset.viewProfile));
   box.querySelectorAll('[data-add-friend]').forEach(button=>button.onclick=async()=>{
     button.disabled=true;const {error}=await sendFriendRequest(ctx.user.id, button.dataset.addFriend);

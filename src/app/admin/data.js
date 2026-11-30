@@ -37,8 +37,8 @@ export const listMemberships = () => fetchAll(() => supabase.from('memberships')
 export const memberOverview = () => fetchAll(() => supabase.rpc('admin_member_overview'));
 export const setStaffPermissions = (userId, perms) => supabase.rpc('admin_set_permissions', { target: userId, perms });
 export const setRole = (userId, role) => supabase.rpc('admin_set_role', { target: userId, new_role: role });
-export const userActivities = (userId) => supabase.from('activities').select('*').eq('user_id', userId).order('performed_on', { ascending: false }).limit(100);
-export const userWorkouts = (userId) => supabase.from('workouts').select('*, workout_sets(id)').eq('user_id', userId).order('performed_on', { ascending: false }).limit(100);
+export const userActivities = (userId) => fetchAll(() => supabase.from('activities').select('id,discipline,run_type,distance_km,duration_min,performed_on,activity_photos').eq('user_id', userId).order('performed_on', { ascending: false }).order('id'));
+export const userWorkouts = (userId) => fetchAll(() => supabase.from('workouts').select('*, workout_sets(id)').eq('user_id', userId).order('performed_on', { ascending: false }).order('id'));
 export const userMemberships = (userId) => supabase.from('memberships').select('*').eq('user_id', userId).order('period', { ascending: false }).order('created_at', { ascending: false });
 export const setAccess = (userId, override, until) => supabase.rpc('admin_set_access', { target: userId, p_override: override, p_until: until });
 // Tras borrar un registro se quita su tarjeta del Club y las fotos sin uso (función de la migración 0038).

@@ -1,7 +1,7 @@
 // Administración → Clientes y Socios.
 import { STATUS, isOwner, sw, fold, modal } from '../shared.js';
 import { fmt, notify, confirmDialog, closeButton, DISC, RUN_TYPE, paceStr } from '../../core/common.js';
-import { signedProofs, payCard, bindPayCards } from './pagos.js';
+import { payCard, bindPayCards } from './pagos.js';
 import { me } from '../state.js';
 import { esc, $ } from '../../core/dom.js';
 import { deleteActivity, deleteUser, deleteWorkout, listMemberships, listUserFiles, memberOverview, removeFiles, saveUserModule, setAccess, setRole as dbSetRole, setStaffPermissions, userActivities, userMemberships, userWorkouts } from '../data.js';
@@ -74,13 +74,12 @@ async function detalle(u) {
     appModules(),
   ]);
   const globalOn = Object.fromEntries(globalRows.map((r) => [r.module_key, r.enabled]));
-  const proofUrls = await signedProofs(mems);
   const moduleState = { running: true, cycling: true, swimming: true, plyo: true, training: true };
   (moduleRows || []).forEach((row) => { moduleState[row.module_key] = row.enabled; });
   const plyoSessions = ws.filter((w) => w.kind === 'plyometrics'), trainingSessions = ws.filter((w) => w.kind === 'training');
   const self = u.id === me.id;
   const acc = (title, hint, inner) => fold(title, hint, inner);
-  const payRows = mems.map((x) => payCard(x, { url: proofUrls[x.id] })).join('');
+  const payRows = mems.map((x) => payCard(x)).join('');
   const m = modal(`<div class="sheet-h"><b>${esc(u.full_name)}</b>${closeButton()}</div>
     <p class="muted">${u.username ? '@' + esc(u.username) + ' · ' : ''}${esc(u.email)} · alta ${u.created_at.slice(0, 10)} · <b>${ROLE_LABEL[u.role]}</b></p>
     <div class="pf-accs">
@@ -89,10 +88,10 @@ async function detalle(u) {
     ${acc(`Actividades (${acts.length})`, 'Running, ciclismo y natación', `<div class="admin-cards">${acts.length ? acts.map((a) => fold(`${a.performed_on} · ${DISC[a.discipline]}${a.run_type ? ' · ' + RUN_TYPE[a.run_type] : ''}`, `${fmt(a.distance_km)} km · ${fmt(a.duration_min)} min${a.discipline === 'running' ? ' · ' + paceStr(a.distance_km, a.duration_min) : ''}`, `<button class="btn sm ghost" data-da="${a.id}">Borrar actividad</button>`)).join('') : '<p class="card muted">Sin datos.</p>'}</div>`)}
     ${acc(`Pliometría (${plyoSessions.length})`, 'Sesiones registradas', `<div class="admin-cards">${plyoSessions.length ? plyoSessions.map((w) => fold(w.performed_on, `${w.workout_sets.length} series${w.duration_min ? ' · ' + fmt(w.duration_min, 0) + ' min' : ''}`, `<button class="btn sm ghost" data-dw="${w.id}">Borrar sesión</button>`)).join('') : '<p class="card muted">Sin datos.</p>'}</div>`)}
     ${acc(`Entrenamiento (${trainingSessions.length})`, 'Sesiones de gimnasio', `<div class="admin-cards">${trainingSessions.length ? trainingSessions.map((w) => fold(w.performed_on, `${w.workout_sets.length} series${w.duration_min ? ' · ' + fmt(w.duration_min, 0) + ' min' : ''}`, `<button class="btn sm ghost" data-dw="${w.id}">Borrar entrenamiento</button>`)).join('') : '<p class="card muted">Sin datos.</p>'}</div>`)}
-    ${acc('Cuenta', 'Nivel y eliminación', self ? '<p class="muted">Eres tú: no puedes cambiar tu nivel ni borrarte.</p>' : `${isOwner() && u.role !== 'admin' ? '<button class="btn sm" id="newpass-user">Nueva contraseña</button>' : ''}${isOwner() && u.role === 'member' ? '<button class="btn sm" id="promote">Subir a socio</button><p class="muted">Un socio podrá usar el panel solo con los permisos que le actives en la sección Socios.</p>' : ''}${isOwner() && u.role === 'socio' ? '<button class="btn sm ghost" id="demote">Bajar a cliente</button>' : ''}${u.role === 'member' || isOwner() ? '<button class="btn sm" id="rmuser" style="background:#a00;border-color:#a00">Eliminar cuenta y sus datos</button>' : ''}`)}
+    ${acc('Cuenta', 'Nivel y eliminación', self ? '<p class="muted">Eres tú: no puedes cambiar tu nivel ni borrarte.</p>' : `${isOwner() && u.role !== 'admin' ? '<button class="btn sm" id="newpass-user">Nueva contraseña</button>' : ''}${isOwner() && u.role === 'member' ? '<button class="btn sm" id="promote">Subir a socio</button><p class="muted">Un socio podrá usar el panel solo con los permisos que le actives en la sección Socios.</p>' : ''}${isOwner() && u.role === 'socio' ? '<button class="btn sm ghost" id="demote">Bajar a cliente</button>' : ''}${u.role === 'member' || isOwner() ? '<button class="btn sm" id="rmuser" style="background:var(--danger-strong);border-color:var(--danger-strong)">Eliminar cuenta y sus datos</button>' : ''}`)}
     </div>`);
   const refresh = () => { m.remove(); (location.hash === '#socios' ? socios : clientes)(); };
-  bindPayCards(m, mems, proofUrls, () => { m.remove(); detalle(u); });
+  bindPayCards(m, mems, () => { m.remove(); detalle(u); });
   $('#acc-save', m).onclick = async () => {
     const { error } = await setAccess(u.id, $('#acc-on', m).checked, $('#acc-until', m).value || null);
     if (error) notify(error.message + ' ' + MIGRATION_HINT); else { u.access_override = $('#acc-on', m).checked; u.access_until = $('#acc-until', m).value || null; notify('Acceso actualizado.', 'success'); }

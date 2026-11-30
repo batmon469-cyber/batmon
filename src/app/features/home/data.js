@@ -5,8 +5,8 @@ import { cachedSign } from '../../core/media/signed.js';
 import { supabase } from '../../../supabase.js';
 
 export const unreadEventNotifications = (userId) => supabase.from('event_notifications').select('id,event_id').eq('user_id', userId).eq('is_read', false);
-export const recentActivities = async () => supabase.from('activities').select('*').eq('user_id', await myId()).order('performed_on', { ascending: false }).limit(300);
-export const recentWorkouts = async () => supabase.from('workouts').select('id, kind, performed_on, duration_min, workout_sets(id, exercise_id, reps, weight_kg)').eq('user_id', await myId()).order('performed_on', { ascending: false }).limit(150);
+export const recentActivities = async () => { const id = await myId(); return fetchAll(() => supabase.from('activities').select('discipline,distance_km,duration_min,run_type,performed_on').eq('user_id', id).order('performed_on', { ascending: false }).order('id')); }; // sin rutas ni fotos: se pide todo el historial
+export const recentWorkouts = async () => { const id = await myId(); return fetchAll(() => supabase.from('workouts').select('id, kind, performed_on, duration_min, workout_sets(id)').eq('user_id', id).order('performed_on', { ascending: false }).order('id')); };
 export const homeEvents = () => supabase.from('events').select('id,title,description,event_date,location,image_path,category').order('event_date');
 export const homeExercises = () => fetchAll(() => supabase.from('exercises').select('id,name,name_es,category,images').in('category', ['training', 'plyometrics']).eq('is_active', true).order('id'));
 export const homeChallenges = () => supabase.from('club_challenges').select('id,title,discipline,starts_on,ends_on').order('starts_on');

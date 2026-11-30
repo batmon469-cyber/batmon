@@ -121,14 +121,18 @@ export async function ejercicios() {
       if (sim.exact.length) { msg.textContent = `Ya existe un ejercicio llamado “${exName(sim.exact[0])}” en ${CAT_LABEL[cat] || cat}. Cambia el nombre.`; return; }
       if (sim.near.length && !(await confirmDialog(`Hay ejercicios parecidos: ${sim.near.map(exName).join(', ')}. ¿Guardar de todos modos?`, 'Guardar igual'))) return;
       btn.disabled = true; msg.textContent = 'Guardando…';
+      let uploaded = '';
       try {
         const file = form.elements.image.files[0]; let images = ex?.images || [];
-        if (file) { const url = await uploadExerciseImage(file, cat); if (ex?.images?.[0]) await removeExerciseImage(ex.images[0]); images = [url, ...images.slice(1)]; }
-        const fields = { name, name_es: name, level: form.elements.level.value, equipment: form.elements.equipment.value.trim() || null, primary_muscles: splitList(form.elements.primary.value), secondary_muscles: splitList(form.elements.secondary.value), instructions: String(form.elements.instructions.value).split('\n').map((x) => x.trim()).filter(Boolean), images, is_active: form.elements.active.checked };
+        if (file) { uploaded = await uploadExerciseImage(file, cat); images = [uploaded, ...images.slice(1)]; }
+        // En los ejercicios del catálogo base `name` es el nombre en inglés: se conserva y solo cambia el nombre en español.
+        const keepOriginal = ex && (ex.source !== 'custom' || (ex.name_es && ex.name !== ex.name_es));
+        const fields = { ...(keepOriginal ? {} : { name }), name_es: name, level: form.elements.level.value, equipment: form.elements.equipment.value.trim() || null, primary_muscles: splitList(form.elements.primary.value), secondary_muscles: splitList(form.elements.secondary.value), instructions: String(form.elements.instructions.value).split('\n').map((x) => x.trim()).filter(Boolean), images, is_active: form.elements.active.checked };
         const res = isNew ? await createExercise(cat, me.id, fields) : await updateExercise(ex.id, fields);
         if (res.error) throw new Error(res.error.message);
+        if (uploaded && ex?.images?.[0]) await removeExerciseImage(ex.images[0]); // la anterior se borra solo con el cambio ya guardado
         notify(isNew ? 'Ejercicio agregado.' : 'Ejercicio actualizado.', 'success'); m.remove(); ejercicios();
-      } catch (err) { msg.textContent = err.message; btn.disabled = false; }
+      } catch (err) { if (uploaded) await removeExerciseImage(uploaded); msg.textContent = err.message; btn.disabled = false; }
     };
     const del = $('#ex-del', m);
     if (del) del.onclick = async () => {

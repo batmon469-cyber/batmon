@@ -2,7 +2,7 @@ import { showLoadError, startResilience } from './core/resilience.js';
 import { initDropdowns } from './core/dropdown.js';
 import './app.css';
 import { autoEnhanceFileInputs } from './ui/upload-field.js';
-import { showDelayedLoading, monthStart } from './core/common.js';
+import { showDelayedLoading } from './core/common.js';
 import { pagos } from './admin/pages/pagos.js';
 import { clientes, socios } from './admin/pages/personas.js';
 import { modulos } from './admin/pages/modulos.js';
@@ -95,7 +95,6 @@ function showLocked(userId) {
   else showLockScreen(view, { manager, onPay: pay, onSignOut: async () => { await signOut(); location.href = '/app.html'; } });
   startBillingWatch({ userId, status: billing.status, manager, isSuper: false, anchor: view, goTo: pay });
 }
-void monthStart;
 init();
 autoEnhanceFileInputs();
 startResilience();

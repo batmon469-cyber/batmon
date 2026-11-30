@@ -1,9 +1,10 @@
 // Consultas a Supabase de features/profile. Las pantallas piden datos aquí; no usan el cliente.
 import { myId } from '../../core/session/data.js';
 import { supabase } from '../../../supabase.js';
+import { fetchAll } from '../../core/paging.js';
 
-export const profileActivities = async () => supabase.from('activities').select('discipline,distance_km,duration_min,performed_on').eq('user_id', await myId()).order('performed_on', { ascending: false }).limit(400);
-export const profileWorkouts = async () => supabase.from('workouts').select('kind,performed_on,duration_min').eq('user_id', await myId()).order('performed_on', { ascending: false }).limit(300);
+export const profileActivities = async () => { const id = await myId(); return fetchAll(() => supabase.from('activities').select('discipline,distance_km,duration_min,performed_on').eq('user_id', id).order('performed_on', { ascending: false }).order('id')); };
+export const profileWorkouts = async () => { const id = await myId(); return fetchAll(() => supabase.from('workouts').select('kind,performed_on,duration_min').eq('user_id', id).order('performed_on', { ascending: false }).order('id')); };
 export const friendshipStatuses = (userId) => supabase.from('friendships').select('id,status,requester,addressee').or(`requester.eq.${userId},addressee.eq.${userId}`);
 export const myPosts = (userId) => supabase.from('profile_posts').select('*').eq('user_id',userId).order('created_at',{ascending:false}).limit(150);
 export const setMyUsername = (uname) => supabase.rpc('set_my_username',{p_username:uname});

@@ -10,7 +10,7 @@ import { sessionMediaMarkup, saveSessionMedia, readSessionMedia } from '../../ui
 import { shareSectionMarkup, bindShareSection, readShare, publishShare } from '../../ui/share-section.js';
 import { activityLogros } from '../../core/logros.js';
 import { copyNamedRoutine, copyRoutine, createAssessment, createExercise, createPlyoWorkout, createRoutine, createRoutines, createWorkoutSets, deleteAssessment, deleteExercise, deleteMyRoutines, deleteRoutines, deleteWorkout, listPlyoExercises, myAssessments, myRoutines, otherPlyoWorkouts, plyoHistory, recentPlyoWorkouts, saveWeekPlan, updateRoutine, updateRoutineItems, updateWorkout } from './data.js';
-import { plyoPlanRow } from '../../core/plans/data.js';
+import { plyoPlanRow } from '../../core/plans/data.js'; import { latestSetsByExercise, mergeWeekItems, resumeClock } from '../../core/workouts.js';
 
 const DRAFT_KEY = 'batmon_plyo_draft_v2';
 const REST_IMG = '/descanso.webp';
@@ -180,7 +180,7 @@ function keypad(label, current, step, onSet) {
 
 function drawSession(box, view, ctx) {
   clearInterval(sesTick);
-  if (!W.startedAt) { W.startedAt = Date.now(); sesSave(); }
+  W.startedAt ||= Date.now(); if (resumeClock(W)) sesSave();
   if (!sesPrevReady) { sesPrevReady = true; loadPrevSets().then(() => { if (box.isConnected && W && activeView === 'session') drawSession(box, view, ctx); }).catch(() => {}); }
   if (sesFinishing) { drawFinish(box, view, ctx); return; }
   W.cur = Math.min(Math.max(0, W.cur || 0), Math.max(0, W.items.length - 1));
@@ -282,6 +282,7 @@ function sesBars(box) {
 
 function sesTickFn(box) {
   if (!box.isConnected || !W) { clearInterval(sesTick); return; }
+  if (resumeClock(W)) sesSave(); // antes de pintar el reloj: descuenta si la app estuvo cerrada o bloqueada mucho rato
   const clock = $('#ses-clock', box);
   if (clock) { const s = Math.floor((Date.now() - W.startedAt) / 1000); clock.textContent = s >= 3600 ? `${Math.floor(s / 3600)}:${fmtClock(s % 3600)}` : fmtClock(s); }
   if (sesRestEnd) {
@@ -322,7 +323,7 @@ async function finishSession(box, view, ctx) {
   if (error) { msg.textContent = 'Error: ' + error.message; btn.disabled = false; return; }
   const rows = items.flatMap((it) => it.sets.map((s, j) => {
     const r = { workout_id: w.id, exercise_id: it.ex, position: it.pos, set_no: j + 1 };
-    Object.entries(s).forEach(([k, v]) => { if (k[0] !== '_') r[k] = num(v); });
+    Object.entries(s).forEach(([k, v]) => { if (k[0] !== '_') r[k] = k === 'reps' ? num(v) || null : num(v); }); // la base no admite 0 repeticiones
     return r;
   }));
   const { error: e2 } = await createWorkoutSets(rows);
@@ -544,9 +545,7 @@ let prevSets = {};          // exercise_id -> series de la última sesión (colu
 let saveTimer = 0, saveChain = Promise.resolve();
 
 async function loadPrevSets() {
-  const { data = [] } = await recentPlyoWorkouts();
-  prevSets = {};
-  data.forEach((w) => (w.workout_sets || []).forEach((s) => { (prevSets[s.exercise_id] ||= []).push(s); }));
+  prevSets = latestSetsByExercise((await recentPlyoWorkouts()).data);
 }
 
 function dayPhoto(entry) {
@@ -831,7 +830,8 @@ async function syncCoachWeek(ctx) {
     for (const s of plan.sessions) {
       const r = routines.find((x) => x.id === s.routineId); if (!r) continue;
       if (r.items.map((i) => i.exercise_id).join() !== s.ids.join()) continue;     // el socio la modificó: no se toca
-      const items = plyoItems(plan, s, w, catalog);
+      const before = plan.appliedWeek >= 0 && plan.weeks[plan.appliedWeek] ? plyoItems(plan, s, plan.appliedWeek, catalog) : null;
+      const items = mergeWeekItems(r.items, before, plyoItems(plan, s, w, catalog));
       const { error } = await updateRoutineItems(items, r.id);
       if (!error) r.items = items;
     }

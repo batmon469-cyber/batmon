@@ -39,7 +39,7 @@ Variables: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (`.env`, ver `.env.exam
 
 ```
 npm run dev       # desarrollo
-npm run check     # pruebas (arquitectura, cobros, membresía, GPS) + build
+npm run check     # pruebas (arquitectura, cobros, membresía, sesiones, GPS) + build
 ```
 
 - Arnés con datos falsos: `/tests/harness/` y `/tests/harness/?admin`; en consola `snapshot('x')`, `compare('x')`, `smoke()`. Parámetros: `?club`, `?dias=-3`, `?prorroga=5`, `?modo=paused|blocked`.
@@ -116,7 +116,7 @@ Archivos (buckets): `receipts, profile-media, event-media, exercise-media, payme
 
 ## Revisión de errores — 29/11/2026
 
-Cómo se revisó: lectura del código y arnés con datos falsos (44 pantallas de la app y 54 del panel abren sin errores). **No** se probó contra Supabase real ni en un teléfono. Sin revisar a fondo: animaciones 3D de la landing, editor de la imagen para compartir y selectores de ruta y lugar. **«Comprobado»** = se reprodujo; el resto sale de leer el código. Las graves y las medias ya están corregidas (sin probar con la base real ni en un teléfono); las menores siguen pendientes.
+Cómo se revisó: lectura del código y arnés con datos falsos (44 pantallas de la app y 54 del panel abren sin errores). **No** se probó contra Supabase real ni en un teléfono. Sin revisar a fondo: animaciones 3D de la landing, editor de la imagen para compartir y selectores de ruta y lugar. **«Comprobado»** = se reprodujo; el resto sale de leer el código. Graves, medias y menores corregidas el 30/11/2026 (sin probar en un teléfono); los pendientes están al final de cada grupo.
 
 ### Graves — corregidas el 30/11/2026
 
@@ -144,18 +144,19 @@ La migración `0038` y las funciones `username-signup` y `username-login` se pub
 
 Por comprobar con cuentas de prueba: entrar con usuario y con correo, registrar una cuenta, borrar una actividad compartida desde el panel y eliminar una cuenta que tenga fotos (Supabase puede negarse a borrar un usuario dueño de archivos).
 
-### Menores
+### Menores — corregidas el 30/11/2026
 
-- Pliometría y Gimnasio: «Antes» / «Última vez» pueden mezclar series de sesiones antiguas.
-- Pliometría: la duración cuenta el tiempo con la app cerrada; poner 0 repeticiones da error al guardar (también en Gimnasio); el plan guiado reemplaza al cambiar de semana los pesos y repeticiones cambiados a mano.
-- Gimnasio: el temporizador siempre es de 60 s; el aviso de catálogo vacío menciona un botón de importar que no está.
-- Topes al acumular historial: progreso y logros 400 actividades y 300 sesiones; pliometría 200; gimnasio 60; detalle de cliente 100.
-- Admin → Ejercicios: guardar reemplaza el nombre en inglés; la imagen anterior se borra antes de confirmar el cambio. Eventos: editar con «avisar» vuelve a notificar.
-- Admin → Pagos pide la dirección de todos los comprobantes en cada apertura (se hará lento).
-- El cambio de contraseña pide mínimo 6; el registro, 8.
-- Código muerto: botón de mejor amigo en `community.js`, `void today` / `void monthStart`.
-- Diseño: «Eliminar cuenta» usa rojo vivo; `diseño.md` tiene colores que chocan con la regla de colores apagados.
-- Landing: el aviso de equipo incompatible está en inglés; sin meta descripción; no enlaza `privacidad.html` (la app tampoco); zoom del teléfono limitado en las 3 páginas; «Contacto» no tiene datos de contacto; los precios de indumentaria son de ejemplo; `public/` tiene PNG grandes sin uso.
+- «Antes» / «Última vez» usan solo la última sesión de cada ejercicio.
+- Pliometría: los ratos de más de 30 minutos sin la sesión abierta no cuentan en la duración; 0 repeticiones se guarda vacío; el plan guiado respeta pesos, repeticiones, series y descansos cambiados a mano (reglas en `core/workouts.js`).
+- Gimnasio: el temporizador usa el descanso de la serie que se está llenando; aviso de catálogo corregido.
+- Historial sin topes en perfil, logros, Inicio, Pliometría, Gimnasio y detalle de cliente.
+- Admin: editar un ejercicio conserva su nombre en inglés y la imagen anterior se borra después de guardar; un evento editado avisa como «Evento actualizado»; los comprobantes se piden al tocar «Ver comprobante».
+- Contraseña de 8 caracteres en todas partes, sin el código muerto citado y «Eliminar cuenta» en rojo oscuro.
+- Landing: aviso en español, meta descripción, enlace a la privacidad (también en el acceso y en Configuración) y sin los PNG grandes que nada usaba.
+
+Siguen pendientes: datos de contacto en «Contacto» y precios reales de indumentaria (los tiene que dar el dueño); colores de `diseño.md` que chocan con la regla de colores apagados.
+
+**Decisión (30/11/2026): el zoom del teléfono queda limitado** en las 3 páginas para no perder las proporciones. No cambiarlo.
 
 ### Límites conocidos de Running
 
@@ -165,7 +166,7 @@ Por comprobar con cuentas de prueba: entrar con usuario y con correo, registrar 
 
 ## Lo que falta
 
-1. Corregir las fallas menores de arriba y los pendientes de `SEGURIDAD_LOCAL.md` (solo en la PC del proyecto).
+1. Dar los datos de contacto y los precios de indumentaria, y corregir los pendientes de `SEGURIDAD_LOCAL.md` (solo en la PC del proyecto).
 2. Comprobar con una cuenta de prueba que el administrador puede restablecer la contraseña.
 3. Revisar plan y copias de seguridad de Supabase (recomendado Pro).
 4. En Súper Admin: subir el QR de la app y confirmar sus fechas.

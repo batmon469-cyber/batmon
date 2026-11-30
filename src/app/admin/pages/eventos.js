@@ -161,7 +161,7 @@ export async function eventos() {
 
         <label style="display:flex;align-items:center;gap:8px;margin-top:12px;cursor:pointer;">
           <input type="checkbox" id="ef-notify" ${isEdit ? '' : 'checked'}>
-          <span>Enviar notificación a la campanita de los socios</span>
+          <span>${isEdit ? 'Avisar de este cambio en la campanita de los socios' : 'Enviar notificación a la campanita de los socios'}</span>
         </label>
 
         <button class="btn" type="submit" id="ef-submit" style="margin-top:16px;">${isEdit ? 'Guardar cambios' : 'Publicar evento'}</button>
@@ -256,7 +256,7 @@ export async function eventos() {
           event_id: eventId,
           user_id: mem.id,
           type: 'event',
-          message: `Nuevo evento: ${title}`,
+          message: `${isEdit ? 'Evento actualizado' : 'Nuevo evento'}: ${title}`,
           is_read: false,
         }));
         const { error: notifError } = await createEventNotifications(notifs); if (notifError) notify('Evento guardado, pero no se pudieron crear las notificaciones: ' + notifError.message);

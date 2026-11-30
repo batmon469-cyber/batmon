@@ -4,6 +4,7 @@ import { openSheet as modal } from '../../ui/sheet.js';
 import { esc, $ } from '../../core/dom.js';
 import { createTrainingWorkout, createWorkoutSets, deleteWorkout, listTrainingExercises, recentTrainingWorkouts, saveTrainingPlan, trainingHistory } from './data.js';
 import { trainingPlanRow } from '../../core/plans/data.js';
+import { latestSetsByExercise } from '../../core/workouts.js';
 
 const DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 const FIELDS = [['reps', 'Repeticiones', 1], ['weight_kg', 'Peso (kg)', 0.5], ['duration_sec', 'Tiempo (s)', 5], ['rest_sec', 'Descanso (s)', 5]];
@@ -33,7 +34,7 @@ export async function renderTraining(view, ctx) {
     <div class="tabs sub training-sub"><button data-state="plan">Mi plan</button><button data-state="session">Entrenar</button><button data-state="history">Historial</button></div><div id="training-content"></div>`;
   const box = $('#training-content', view);
   view.querySelectorAll('[data-state]').forEach((b) => { b.classList.toggle('on', b.dataset.state === state); b.onclick = () => { state = b.dataset.state; renderTraining(view, ctx); }; });
-  if (!exercises.length) { box.innerHTML = '<div class="card">Aún no hay ejercicios para este módulo. Pide al administrador que importe el catálogo base desde Admin → Ejercicios.</div>'; return; }
+  if (!exercises.length) { box.innerHTML = '<div class="card">Aún no hay ejercicios para este módulo. Pide al administrador que los agregue en Admin → Ejercicios.</div>'; return; }
   if (state === 'plan') renderPlan(box, view, ctx);
   else if (state === 'session' && W) drawWorkout(box, view, ctx);
   else if (state === 'session') renderSessionStart(box, view, ctx);
@@ -96,9 +97,9 @@ function renderSessionStart(box, view, ctx) {
 
 async function startSession(box, view, ctx, dayName) {
   const planItems = currentPlan[dayName] || [];
-  const { data: last = [] } = await recentTrainingWorkouts();
+  const last = latestSetsByExercise((await recentTrainingWorkouts()).data);
   const entries = planItems.map((p) => {
-    const oldSets = last.flatMap((w) => w.workout_sets.filter((s) => s.exercise_id === p.exercise_id).map((s) => ({ ...s, date: w.performed_on })));
+    const oldSets = last[p.exercise_id] || [];
     const sets = Array.from({ length: p.sets || 3 }, (_, index) => {
       const recent = oldSets[index] || oldSets.at(-1);
       return { ...blankSet(), reps: String(recent?.reps ?? p.reps ?? ''), weight_kg: String(recent?.weight_kg ?? ''), duration_sec: String(recent?.duration_sec ?? ''), rest_sec: String(recent?.rest_sec ?? 60), previousDate: recent?.date || '' };
@@ -115,7 +116,7 @@ function drawWorkout(box, view, ctx) {
     <label for="training-rpe">Esfuerzo (RPE 1–10)</label><input id="training-rpe" type="number" min="1" max="10" inputmode="numeric" value="${W.rpe}"><label for="training-notes">Notas de la sesión</label><input id="training-notes" maxlength="300" value="${esc(W.notes)}"></div>
     ${W.items.map((item, i) => drawExerciseCard(item, i)).join('')}
     <button class="btn ghost" id="add-training-exercise" type="button">+ Agregar ejercicio</button>
-    <div class="card rest-control"><b>Temporizador de descanso</b><div class="quick-actions"><button class="btn sm ghost" id="start-rest" type="button">Iniciar 60 s</button><button class="btn sm ghost" id="stop-rest" type="button">Detener</button><strong id="rest-clock" aria-live="polite">01:00</strong></div></div>
+    <div class="card rest-control"><b>Temporizador de descanso</b><div class="quick-actions"><button class="btn sm ghost" id="start-rest" type="button">Iniciar ${restSeconds()} s</button><button class="btn sm ghost" id="stop-rest" type="button">Detener</button><strong id="rest-clock" aria-live="polite">${clockText(restSeconds())}</strong></div></div>
     <button class="btn" id="save-training" type="button">Guardar entrenamiento</button><button class="link" id="discard-training" type="button">Descartar sesión</button><p class="msg" id="training-msg"></p>`;
   $('#training-date', box).oninput = (e) => { W.date = e.target.value; save(); };
   $('#training-duration', box).oninput = (e) => { W.duration = e.target.value; save(); };
@@ -129,13 +130,15 @@ function drawWorkout(box, view, ctx) {
       else if (item.sets.length > 1) item.sets.pop();
       save(); drawWorkout(box, view, ctx);
     }));
+    card.querySelectorAll('[data-training-field]').forEach((input) => input.addEventListener('focus', () => { W.restSec = num(item.sets[Number(input.closest('[data-set-index]').dataset.setIndex)].rest_sec) || 60; save(); paintRest(box); }));
+    card.querySelectorAll('[data-training-field="rest_sec"]').forEach((input) => input.addEventListener('input', () => { W.restSec = num(input.value) || 60; save(); paintRest(box); }));
     card.querySelector('[data-remove-exercise]').onclick = () => { W.items.splice(Number(card.dataset.trainingItem), 1); save(); drawWorkout(box, view, ctx); };
   });
   $('#add-training-exercise', box).onclick = () => pickTrainingExercise((id) => { W.items.push({ exercise_id: id, sets: [{ ...blankSet() }, { ...blankSet() }, { ...blankSet() }] }); save(); drawWorkout(box, view, ctx); });
   $('#start-rest', box).onclick = () => runRestTimer(box);
-  $('#stop-rest', box).onclick = () => { clearInterval(restInterval); $('#rest-clock', box).textContent = '01:00'; };
+  $('#stop-rest', box).onclick = () => { stopRest(); paintRest(box); };
   $('#save-training', box).onclick = () => saveWorkout(box, view, ctx);
-  $('#discard-training', box).onclick = () => confirmDialog('¿Descartar esta sesión sin guardarla?', 'Descartar sesión').then((ok) => { if (!ok) return; clearInterval(restInterval); draft.del(draftKey()); W = null; renderTraining(view, ctx); });
+  $('#discard-training', box).onclick = () => confirmDialog('¿Descartar esta sesión sin guardarla?', 'Descartar sesión').then((ok) => { if (!ok) return; stopRest(); draft.del(draftKey()); W = null; renderTraining(view, ctx); });
 }
 
 function drawExerciseCard(item, i) {
@@ -155,10 +158,19 @@ function pickTrainingExercise(onPick) {
   $('#training-search', m).oninput = draw; draw();
 }
 
+// El temporizador usa el descanso de la serie que se está llenando.
+const restSeconds = () => W?.restSec || num(W?.items[0]?.sets[0]?.rest_sec) || 60;
+const clockText = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+function paintRest(box) {
+  const button = $('#start-rest', box); if (button) button.textContent = `Iniciar ${restSeconds()} s`;
+  const clock = $('#rest-clock', box); if (clock && !restInterval) clock.textContent = clockText(restSeconds());
+}
+function stopRest() { clearInterval(restInterval); restInterval = null; }
+
 function runRestTimer(box) {
-  clearInterval(restInterval); let remaining = 60;
-  const render = () => { const clock = $('#rest-clock', box); if (clock) clock.textContent = `${String(Math.floor(remaining / 60)).padStart(2, '0')}:${String(remaining % 60).padStart(2, '0')}`; };
-  render(); restInterval = setInterval(() => { remaining -= 1; render(); if (remaining <= 0) { clearInterval(restInterval); notify('Descanso terminado', 'success'); } }, 1000);
+  clearInterval(restInterval); let remaining = restSeconds();
+  const render = () => { const clock = $('#rest-clock', box); if (clock) clock.textContent = clockText(remaining); };
+  render(); restInterval = setInterval(() => { remaining -= 1; render(); if (remaining <= 0) { stopRest(); notify('Descanso terminado', 'success'); } }, 1000);
 }
 
 async function saveWorkout(box, view, ctx) {
@@ -167,7 +179,7 @@ async function saveWorkout(box, view, ctx) {
   const button = $('#save-training', box); button.disabled = true;
   const { data: workout, error } = await createTrainingWorkout(W);
   if (error) { msg.textContent = `No se pudo guardar: ${error.message}`; button.disabled = false; return; }
-  const rows = completed.flatMap((item) => item.sets.map((set, index) => ({ workout_id: workout.id, exercise_id: item.exercise_id, position: item.position, set_no: index + 1, reps: num(set.reps), weight_kg: num(set.weight_kg), duration_sec: num(set.duration_sec), rest_sec: num(set.rest_sec) })));
+  const rows = completed.flatMap((item) => item.sets.map((set, index) => ({ workout_id: workout.id, exercise_id: item.exercise_id, position: item.position, set_no: index + 1, reps: num(set.reps) || null, weight_kg: num(set.weight_kg), duration_sec: num(set.duration_sec), rest_sec: num(set.rest_sec) })));
   const { error: setError } = await createWorkoutSets(rows);
   if (setError) { await deleteWorkout(workout.id); msg.textContent = `No se pudieron guardar las series: ${setError.message}`; button.disabled = false; return; }
   draft.del(draftKey()); W = null; state = 'history'; notify('Entrenamiento guardado', 'success'); renderTraining(view, ctx);
@@ -184,7 +196,6 @@ async function renderHistory(box, view, ctx) {
     const { error: deleteError } = await deleteWorkout(b.dataset.deleteSession);
     if (deleteError) notify(deleteError.message); else renderTraining(view, ctx);
   } })));
-  void view;
 }
 
 function groupSets(sets) {
