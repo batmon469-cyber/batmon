@@ -6,3 +6,6 @@ dist
 
 bat-work/*.blend1
 bat-work/*.gif
+
+# Notas que no deben publicarse (el repositorio es público)
+SEGURIDAD_LOCAL.md
