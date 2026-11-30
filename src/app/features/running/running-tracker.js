@@ -9,14 +9,22 @@ const FORGOT_MS = 600000;       // al finalizar, más de 10 min quieto -> se rec
 const MIN_STEP_M = 2;
 const MAX_SPEED_MPS = 12;
 const MAX_DURATION_S = 299900;  // tope que admite la base de datos (menos de 5000 min)
+const FORGOT_GAP_MS = 1800000;  // media hora sin lecturas y en el mismo sitio: no estabas corriendo
+const STUCK_MS = 45000;         // el GPS del navegador a veces se queda mudo: se vuelve a pedir
 let activeWatchId = null;
 let activeClockId = null;
+let lastSignalAt = 0;
 
 /** Por qué ahora mismo no se están sumando kilómetros, en palabras para la persona. */
 export function signalHint(state) {
   if (state.gps_status?.startsWith('Permiso')) return state.gps_status;
   if (state.last_accuracy > MAX_ACCURACY_M) return `GPS débil (precisión ${state.last_accuracy} m): ahora no se suman km. Sal a cielo abierto y activa la «ubicación precisa» del navegador.`;
   return 'Sin señal GPS: ahora no se suman km. Activa la ubicación y deja la pantalla encendida.';
+}
+
+/** ¿Hay una carrera corriendo (o en pausa automática) guardada en este teléfono? */
+export function hasActiveRun(userId) {
+  try { const s = JSON.parse(localStorage.getItem(`batmon_running_live_${userId}`)); return s?.status === 'running' || Boolean(s?.status === 'paused' && s.auto_paused); } catch { return false; }
 }
 
 export function createRunningTracker(userId) {
@@ -32,7 +40,15 @@ export function createRunningTracker(userId) {
   const distanceKm = () => (state?.distance_m || 0) / 1000;
   const stopWatch = () => { if (activeWatchId !== null && navigator.geolocation) navigator.geolocation.clearWatch(activeWatchId); activeWatchId = null; };
   const stopClock = () => { clearInterval(activeClockId); activeClockId = null; };
-  const startClock = (onUpdate) => { stopClock(); activeClockId = setInterval(() => { checkAuto(); onUpdate?.(state); }, 1000); };
+  const listening = () => Boolean(state && (state.status === 'running' || (state.status === 'paused' && state.auto_paused)));
+  const startClock = (onUpdate, onError) => {
+    stopClock();
+    activeClockId = setInterval(() => {
+      checkAuto();
+      if (listening() && globalThis.document?.visibilityState === 'visible' && Date.now() - lastSignalAt > STUCK_MS) startWatch(onUpdate, onError);
+      onUpdate?.(state);
+    }, 1000);
+  };
   const points = () => (state?.segments || []).flat();
 
   /* ---- Estimación inteligente de tramos sin señal ----
@@ -69,7 +85,8 @@ export function createRunningTracker(userId) {
     if (pace) m = Math.min(Math.max(pathLen, pace * seconds), pathLen * 1.5);   // el ritmo puede alargarlo hasta +50 %
     return Math.min(m, seconds * 8);
   }
-  const stamp = (pts, t0, t1) => { const total = pathLength(pts) || 1; let acc = 0; return pts.map((p, i) => { if (i) acc += distanceBetween(pts[i - 1], p); return { lat: p.lat, lon: p.lon, at: Math.round(t0 + (t1 - t0) * (acc / total)), est: true }; }); };
+  // El primer punto de cada tramo estimado guarda en `m` los metros que se sumaron (0 = solo se dibuja).
+  const stamp = (pts, t0, t1, counted) => { const total = pathLength(pts) || 1; let acc = 0; return pts.map((p, i) => { if (i) acc += distanceBetween(pts[i - 1], p); return { lat: p.lat, lon: p.lon, at: Math.round(t0 + (t1 - t0) * (acc / total)), est: true, ...(i ? {} : { m: Math.round(counted) }) }; }); };
   async function fetchFootRoute(a, b) {
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 7000);
     try {
@@ -86,13 +103,13 @@ export function createRunningTracker(userId) {
     const seconds = (point.at - last.at) / 1000, straight = distanceBetween(last, point);
     if (seconds < 45 || straight < 8) return;
     if (seconds > 4 * 3600 || straight / seconds > 8) {         // no se puede estimar: línea punteada que NO suma distancia
-      if (straight < 200000) { state.segments.splice(state.segments.length - 1, 0, stamp([last, point], last.at, point.at)); state.gps_status = 'Tramo largo sin señal: unido con línea punteada (no suma distancia)'; }
+      if (straight < 200000) { state.segments.splice(state.segments.length - 1, 0, stamp([last, point], last.at, point.at, 0)); state.gps_status = 'Tramo largo sin señal: unido con línea punteada (no suma distancia)'; }
       return;
     }
     const pace = recentPace(real), dir = headingOf(real);
     let pts = curvePath(last, point, dir);
     let meters = estimateMeters(pathLength(pts), seconds, pace);
-    const link = stamp(pts, last.at, point.at);
+    const link = stamp(pts, last.at, point.at, meters);
     state.segments.splice(state.segments.length - 1, 0, link);
     state.distance_m += meters; state.est_m = (state.est_m || 0) + meters; state.est_sec = (state.est_sec || 0) + seconds;
     state.gps_status = `Tramo sin señal estimado: ~${Math.round(meters)} m (línea punteada)`;
@@ -103,7 +120,7 @@ export function createRunningTracker(userId) {
       if (len < straight * 0.95 || len > straight * 1.8 || len / seconds > 8) return;
       const i = state.segments.indexOf(link); if (i < 0) return;
       const better = estimateMeters(len, seconds, pace);
-      state.segments[i] = stamp([last, ...route.slice(1, -1), point], last.at, point.at);
+      state.segments[i] = stamp([last, ...route.slice(1, -1), point], last.at, point.at, better);
       state.distance_m += better - meters; state.est_m += better - meters; meters = better;
       state.gps_status = `Tramo sin señal estimado por calles: ~${Math.round(meters)} m (línea punteada)`;
       save(); onUpdate?.(state);
@@ -138,17 +155,24 @@ export function createRunningTracker(userId) {
     if (!navigator.geolocation) { onError('Este navegador no ofrece geolocalización.'); return; }
     if (!window.isSecureContext) { onError('El GPS requiere una conexión segura HTTPS.'); return; }
     stopWatch();
+    lastSignalAt = Date.now();
     activeWatchId = navigator.geolocation.watchPosition((position) => {
+      lastSignalAt = Date.now();
       if (!state) return;
       const { latitude: lat, longitude: lon, accuracy, altitude } = position.coords;
       const now = position.timestamp || Date.now();
       const good = Number.isFinite(accuracy) && accuracy <= MAX_ACCURACY_M;
       if (state.status === 'paused' && state.auto_paused) {                    // reanudar sola al detectar movimiento real
         if (!good) return;
-        const lastReal = points().filter((p) => !p.est).at(-1);
-        if (lastReal && distanceBetween(lastReal, { lat, lon }) > AUTO_RESUME_M + accuracy * 0.5) {
-          state.status = 'running'; state.auto_paused = false; state.segment_started_at = now; state.last_move_at = now; state.last_fix_at = Date.now();
-          state.no_bridge = true; state.kf = null; if (state.segments.at(-1)?.length) state.segments.push([]);
+        const real = points().filter((p) => !p.est), lastReal = real.at(-1);
+        const moved = lastReal ? distanceBetween(lastReal, { lat, lon }) : 0;
+        const quiet = Date.now() - (state.last_fix_at || 0);
+        state.last_fix_at = Date.now();
+        if (lastReal && moved > AUTO_RESUME_M + accuracy * 0.5) {
+          const gapped = quiet >= GAP_MS;               // te moviste con la pantalla apagada: ese tramo se estima
+          if (gapped) state.elapsed_before_pause += Math.round(Math.min((now - lastReal.at) / 1000, moved / (recentPace(real) || 2.5)));
+          state.status = 'running'; state.auto_paused = false; state.segment_started_at = Date.now(); state.last_move_at = Date.now();
+          state.no_bridge = !gapped; state.kf = null; if (state.segments.at(-1)?.length) state.segments.push([]);
           state.gps_status = 'Movimiento detectado · carrera reanudada'; state.auto_notice = 'Carrera reanudada automáticamente.'; save(); onUpdate?.(state);
         }
         return;
@@ -165,7 +189,12 @@ export function createRunningTracker(userId) {
       if (prev && point.at - prev.at >= GAP_MS) { state.segments.push([]); segment = state.segments.at(-1); prev = null; state.gap_count = (state.gap_count || 0) + 1; state.gps_status = 'Señal interrumpida · nuevo tramo iniciado'; }
       if (!prev || point.at - prev.at > 8000) state.kf = null;       // tras un hueco, el suavizado no arrastra la posición vieja
       point = smooth(point);
-      if (!prev) { bridgeGap(point, onUpdate); state.last_move_at = point.at; }
+      if (!prev) {
+        const before = points().filter((p) => !p.est).at(-1);
+        bridgeGap(point, onUpdate);
+        // Tras mucho rato sin lecturas y sin moverte del sitio, ese tiempo no cuenta como carrera.
+        if (!(before && point.at - before.at > FORGOT_GAP_MS && distanceBetween(before, point) < 100)) state.last_move_at = Date.now();
+      }
       if (prev) {
         const step = distanceBetween(prev, point), seconds = Math.max(.2, (point.at - prev.at) / 1000);
         const speed = step / seconds;
@@ -178,7 +207,7 @@ export function createRunningTracker(userId) {
           save(); onUpdate?.(state); return;
         }
         state.jumps = 0;
-        state.distance_m += step; state.last_move_at = point.at;
+        state.distance_m += step; state.last_move_at = Date.now();
         if (seconds <= 15) state.moving_time_sec = (state.moving_time_sec || 0) + seconds;
       }
       segment.push(point);
@@ -187,6 +216,7 @@ export function createRunningTracker(userId) {
       if (!save()) state.gps_status = 'Almacenamiento local lleno · finaliza pronto para guardar';
       onUpdate?.(state);
     }, (error) => {
+      lastSignalAt = Date.now();
       if (!state) return;
       const messages = { 1: 'Permiso de ubicación denegado. Revisa los permisos del navegador.', 2: 'No se pudo obtener la ubicación. Comprueba el GPS.', 3: 'La ubicación tardó demasiado; seguimos buscando señal.' };
       state.gps_status = messages[error.code] || 'Error de ubicación.'; save(); onError?.(state.gps_status); onUpdate?.(state);
@@ -198,24 +228,24 @@ export function createRunningTracker(userId) {
     if (!navigator.geolocation || !window.isSecureContext) { onError?.(!window.isSecureContext ? 'El GPS requiere HTTPS.' : 'Este navegador no ofrece geolocalización.'); return false; }
     state = { user_id: userId, started_at: Date.now(), segment_started_at: Date.now(), elapsed_before_pause: 0, moving_time_sec: 0, distance_m: 0, segments: [], v: 2, status: 'running', gps_status: 'Buscando señal GPS…', gap_count: 0 };
     if (!save()) { state = null; onError?.('No hay espacio local para guardar la actividad. Libera espacio e inténtalo otra vez.'); return false; }
-    startWatch(onUpdate, onError); startClock(onUpdate); return true;
+    startWatch(onUpdate, onError); startClock(onUpdate, onError); return true;
   }
   function restore(onUpdate, onError) {
     if (!state) return;
     state.segments ||= Array.isArray(state.points) && state.points.length ? [state.points] : [];
     if (state.status === 'running' || state.auto_paused) {
       if (state.status === 'running') state.gps_status = 'Actividad recuperada · buscando GPS';
-      save(); startWatch(onUpdate, onError); startClock(onUpdate);
+      save(); startWatch(onUpdate, onError); startClock(onUpdate, onError);
     }
   }
-  function refresh(onUpdate, onError) { if (state?.status === 'running') startWatch(onUpdate, onError); }
+  function refresh(onUpdate, onError) { if (listening()) startWatch(onUpdate, onError); }
   function pause() {
     if (!state || state.status !== 'running') return;
     state.elapsed_before_pause = elapsedSeconds(); state.status = 'paused'; state.gps_status = 'Carrera pausada'; save(); stopWatch(); stopClock();
   }
   function resume(onUpdate, onError) {
     if (!state || state.status !== 'paused') return;
-    state.status = 'running'; state.auto_paused = false; state.kf = null; state.last_move_at = Date.now(); state.last_fix_at = 0; state.no_bridge = true; state.segment_started_at = Date.now(); state.segments ||= []; if(state.segments.at(-1)?.length)state.segments.push([]); state.gps_status = 'Buscando GPS · el siguiente punto iniciará un nuevo tramo'; save(); startWatch(onUpdate, onError); startClock(onUpdate);
+    state.status = 'running'; state.auto_paused = false; state.kf = null; state.last_move_at = Date.now(); state.last_fix_at = 0; state.no_bridge = true; state.segment_started_at = Date.now(); state.segments ||= []; if(state.segments.at(-1)?.length)state.segments.push([]); state.gps_status = 'Buscando GPS · el siguiente punto iniciará un nuevo tramo'; save(); startWatch(onUpdate, onError); startClock(onUpdate, onError);
   }
   function discard() { stopWatch(); stopClock(); localStorage.removeItem(key); state = null; }
   function finish() {
@@ -228,7 +258,7 @@ export function createRunningTracker(userId) {
       if (idle > FORGOT_MS && ((state.last_fix_at || 0) - lastMove > FORGOT_MS || (idle > 6 * FORGOT_MS && state.distance_m > 100))) trimmed = Math.floor(idle / 1000);
       state.elapsed_before_pause = Math.max(1, elapsedSeconds() - trimmed); state.trimmed_sec = trimmed;
     }
-    state.status = 'finished'; stopWatch(); stopClock(); save();
+    state.status = 'finished'; state.auto_paused = false; stopWatch(); stopClock(); save();
     const routeSegments = (state.segments || []).filter((segment) => segment.length);
     return { duration_sec: Math.min(MAX_DURATION_S, Math.max(1, elapsedSeconds())), recovered_m: state.recovered_m || 0, moving_time_sec:Math.round(state.moving_time_sec||0), distance_km: distanceKm(), route_points: routeSegments.flat(), route_segments: routeSegments, started_at: state.started_at, gap_count: state.gap_count || 0, estimated_m: Math.round(state.est_m || 0), trimmed_sec: state.trimmed_sec || 0 };
   }

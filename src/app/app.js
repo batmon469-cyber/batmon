@@ -2,7 +2,7 @@ import { showLoadError, startResilience } from './core/resilience.js';
 import './app.css';
 import { initDropdowns } from './core/dropdown.js';
 import { decorateBackButton } from './ui/back-button.js';
-import { showDelayedLoading, monthStart, today } from './core/common.js';
+import { showDelayedLoading, monthStart, today, notify } from './core/common.js';
 import { renderRunning } from './features/running/ui.js';
 import { renderPlyo } from './features/plyo/ui.js';
 import { renderTraining } from './features/training/training.js';
@@ -28,6 +28,10 @@ import { appStatus, isSuperAdmin } from './core/billing/data.js';
 import { startBillingWatch } from './ui/billing-watch.js'; // trae también ui/billing.css
 import { showLockScreen } from './ui/lock-screen.js';
 import { appModules, themePolicy, userModules } from './core/settings/data.js';
+import { clearSnapshot, hasStoredSession, keepForOffline, readSnapshot, saveSnapshot, withTimeout } from './core/offline.js';
+import { getSession } from './core/session/data.js';
+import { hasActiveRun } from './features/running/running-tracker.js';
+import { flushPending } from './features/running/run-outbox.js';
 import { profileById } from './core/profile/data.js';
 
 // Pantallas que una función puede pedir a otra.
@@ -37,9 +41,11 @@ registerScreens({ profile: renderProfile, notifications: renderNotifications, me
 let stopWatch = () => {};
 const goAdmin = (hash) => { location.href = `/admin.html#${hash}`; };
 async function boot(user) {
+  leaveOffline();
   const stopLoading=showDelayedLoading(view);
+  const remembered = readSnapshot()?.user.id === user.id ? readSnapshot() : null;
   try {
-  const [{ data: profile, error: profileError }, { data: membership, error: membershipError }, { data: moduleRows }, { data: globalRows }, { data: appearance }, status, isSuper] = await Promise.all([
+  const requests = Promise.all([
     profileById(user.id),
     membershipStatus(user.id),
     userModules(user.id),
@@ -48,6 +54,8 @@ async function boot(user) {
     appStatus(),
     isSuperAdmin(),
   ]);
+  // Con datos recordados no se espera para siempre a un servidor que no contesta.
+  const [{ data: profile, error: profileError }, { data: membership, error: membershipError }, { data: moduleRows }, { data: globalRows }, { data: appearance }, status, isSuper] = await (remembered ? withTimeout(requests, 12000) : requests);
   // Sin esto, un fallo de red mandaba a un socio ya registrado a «completar su perfil».
   if (profileError && profileError.code !== 'PGRST116') throw profileError;
   if (membershipError) throw membershipError;
@@ -56,6 +64,7 @@ async function boot(user) {
   const manager = Boolean(status?.today) && !isSuper;
   const watch = () => { stopWatch(); stopWatch = startBillingWatch({ userId: user.id, status, manager, isSuper, anchor: view, goTo: goAdmin }); };
   if (mode === 'blocked') {
+    clearSnapshot();
     setCtx(null);
     $('#tabs').hidden = true;
     stopLoading();
@@ -77,16 +86,59 @@ async function boot(user) {
     showProfileSetup(view, user, profile || {}, () => boot(user));
     return;
   }
+  saveSnapshot(ctx);
   $('#tabs').hidden = false;
   renderTabs();
   stopLoading();
+  openLiveRun(user.id, modules.running);
   route();
   watch();
+  keepForOffline();
+  flushPending(user.id);
   } catch (error) {
     stopLoading();
-    showLoadError(view, 'la app', error);
+    if (remembered) startOffline(remembered);
+    else showLoadError(view, 'la app', error);
   }
 }
+
+// Si el teléfono cerró la app en plena carrera, se vuelve directo a Running para seguir contando.
+function openLiveRun(userId, enabled) {
+  if (enabled && hasActiveRun(userId) && location.hash !== '#running') history.replaceState(null, '', '#running');
+}
+
+/* ---------------- Sin servidor: solo Running, con lo recordado del último arranque ---------------- */
+let offlineBar = null, offlineRetry = null;
+function startOffline(snapshot) {
+  stopWatch();
+  leaveOffline();
+  setCtx({ ...snapshot, isSuper: false, offline: true });
+  applyTheme();
+  $('#tabs').hidden = true;
+  offlineBar = document.createElement('div');
+  offlineBar.className = 'card warn offline-bar';
+  offlineBar.setAttribute('role', 'status');
+  offlineBar.innerHTML = '<p><b>Sin conexión con el servidor.</b> Puedes correr: todo se guarda en este teléfono y se sube cuando vuelva.</p><button type="button" class="btn sm">Reintentar</button>';
+  offlineBar.querySelector('button').onclick = () => reconnect(true);
+  view.before(offlineBar);
+  history.replaceState(null, '', '#running');
+  route();
+  offlineRetry = setInterval(reconnect, 30000);
+}
+function leaveOffline() { clearInterval(offlineRetry); offlineBar?.remove(); offlineBar = null; }
+async function reconnect(asked = false) {
+  // No se redibuja mientras estás rellenando la revisión de una carrera.
+  if (!ctx?.offline || (!asked && busyReviewing())) return;
+  try {
+    const { data } = await withTimeout(getSession(), 10000);
+    const user = data.session?.user;
+    const check = user ? await withTimeout(profileById(user.id), 8000) : null;
+    if (check && !check.error && ctx?.offline) { booted = user.id; boot(user); return; }
+  } catch { /* sigue sin servidor */ }
+  if (asked) notify('El servidor todavía no responde. Se vuelve a intentar solo.', 'info');
+}
+const busyReviewing = () => Boolean(view.querySelector('#run-review-form, dialog[open]'));
+window.addEventListener('online', () => reconnect());
 
 function renderTabs() {
   $('#tabs').innerHTML = TABS.filter(([key]) => key !== 'training' || TRAINING_MODULES.some(({ key: moduleKey }) => ctx.modules[moduleKey]))
@@ -98,6 +150,7 @@ new MutationObserver(() => { if (moduleBack && view.firstElementChild !== module
 
 function route() {
   if (!ctx) return;
+  if (ctx.offline) { Promise.resolve().then(() => renderRunning(view, ctx, 'running')); return; }
   if (location.hash.slice(1) !== 'running') document.body.classList.remove('run-takeover');
   moduleBack = null;
   const rawHash = (location.hash.slice(1) || 'inicio');
@@ -154,10 +207,19 @@ enablePasswordToggles(view);
 initDropdowns();
 
 let booted = null;
-onAuthChange((_ev, session) => {
-  if (!session) { booted = null; stopWatch(); setCtx(null); showLogin(view); return; }
+onAuthChange((event, session) => {
+  if (!session) {
+    booted = null;
+    const snapshot = readSnapshot();
+    // Sin sesión pero con ella aún guardada: no se pudo renovar por falta de servidor, no es un cierre de sesión.
+    if (event !== 'SIGNED_OUT' && snapshot && hasStoredSession()) { if (!ctx?.offline) startOffline(snapshot); return; }
+    clearSnapshot(); leaveOffline(); stopWatch(); setCtx(null); showLogin(view); return;
+  }
+  if (ctx?.offline && busyReviewing()) return;                    // no borrar lo que estás escribiendo
   if (booted !== session.user.id) { booted = session.user.id; boot(session.user); }  // evita recargar en cada refresh de token
 });
+// Renovar la sesión sin servidor puede tardar medio minuto: se abre antes el modo sin conexión.
+setTimeout(() => { const snapshot = readSnapshot(); if (!booted && !ctx && snapshot && hasStoredSession()) startOffline(snapshot); }, navigator.onLine ? 7000 : 800);
 onAuthChange((event, session) => {
   if (event === 'PASSWORD_RECOVERY' && session) showNewPassword();
 });

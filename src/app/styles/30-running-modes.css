@@ -39,3 +39,4 @@ body.appbody[data-theme="dark"] .run-map .leaflet-tile{filter:grayscale(.55) inv
 .quick-actions{flex-wrap:wrap}
 .card.ex .exh{flex-wrap:wrap}
 .card.ex .exh>div{min-width:120px}
+.run-splits.run-estimates>div{grid-template-columns:1fr auto;gap:4px 12px}.run-estimates>div>small{grid-column:1/-1;overflow-wrap:anywhere}.run-estimates>.muted{margin:8px 0 0;font-size:11px}.offline-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px}.offline-bar p{flex:1 1 220px;margin:0;font-size:13px}.offline-bar .btn{margin:0}.run-pending p{margin:6px 0;font-size:13px}

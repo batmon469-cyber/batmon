@@ -5,12 +5,14 @@ import { esc } from './dom.js';
 export function startResilience() {
   // Tras publicar una versión, una pestaña abierta pide archivos que ya no existen: se recarga una sola vez.
   addEventListener('vite:preloadError', (event) => {
+    // Sin internet o en plena carrera no se recarga: se perdería la pantalla y el GPS.
+    if (!navigator.onLine || document.body.classList.contains('run-takeover')) return;
     if (Date.now() - Number(sessionStorage.getItem('batmon_reload') || 0) < 60000) return;
     sessionStorage.setItem('batmon_reload', String(Date.now()));
     event.preventDefault();
     location.reload();
   });
-  addEventListener('offline', () => notify('Sin conexión a internet. Lo que guardes ahora puede fallar.'));
+  addEventListener('offline', () => notify('Sin conexión a internet. La carrera se sigue contando y se sube cuando vuelva.'));
   addEventListener('online', () => notify('Conexión recuperada.', 'success'));
   if (import.meta.env?.PROD && 'serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}), { once: true });
 }

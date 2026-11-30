@@ -14,6 +14,7 @@ export const runActivities = async () => { const id = await myId(); return fetch
 export const updateActivity = (row, id, userId) => supabase.from('activities').update(row).eq('id',id).eq('user_id',userId);
 export const createActivity = (row) => supabase.from('activities').insert(row);
 export const createActivityReturningId = (row) => supabase.from('activities').insert(row).select('id').single();
+export const runByStart = (userId, startedAt) => supabase.from('activities').select('id').eq('user_id',userId).eq('started_at',startedAt).limit(1).maybeSingle();
 export const deleteActivity = (id, userId) => supabase.from('activities').delete().eq('id',id).eq('user_id',userId);
 export const disciplineActivities = async (discipline) => { const id = await myId(); return fetchAll(() => supabase.from('activities').select('*').eq('user_id', id).eq('discipline', discipline).order('performed_on', { ascending: false }).order('created_at', { ascending: false }).order('id')); };
 export const createMyActivity = (userId, row) => supabase.from('activities').insert({ ...row, user_id: userId });

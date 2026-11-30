@@ -132,7 +132,7 @@ export async function mountMapTools(root, { mapPromise, userId, userName, isAdmi
   async function loadRoutes() {
     if (state.loaded) return;
     const { data, error } = await clubRoutes();
-    state.loaded = true;
+    state.loaded = !error;                                   // si falló (sin conexión) se vuelve a intentar
     if (error) { state.error = /club_routes|relation|schema cache/i.test(error.message) ? 'Las rutas del club aún no están activadas (falta aplicar la migración 0020).' : `No se pudieron cargar las rutas: ${error.message}`; state.routes = []; }
     else { state.routes = data || []; state.error = ''; }
   }

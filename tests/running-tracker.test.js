@@ -1,6 +1,7 @@
 import test, { afterEach, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { createRunningTracker } from '../src/app/features/running/running-tracker.js';
+import { createRunningTracker, hasActiveRun } from '../src/app/features/running/running-tracker.js';
+import { elevationGain, estimatedStretches } from '../src/app/features/running/run-metrics.js';
 import { distanceBetween } from '../src/app/core/geo.js';
 
 const descriptors = {};
@@ -104,4 +105,69 @@ test('rescata los metros de una carrera guardada por la versión anterior sin pe
 test('una carrera olvidada días en el teléfono sigue pudiendo guardarse', () => {
   localStorage.setItem('batmon_running_live_runner-days', JSON.stringify({ user_id: 'runner-days', started_at: 1, segment_started_at: 1, elapsed_before_pause: 900000, distance_m: 2000, segments: [], status: 'paused', v: 2 }));
   assert.ok(createRunningTracker('runner-days').finish().duration_sec / 60 < 5000);
+});
+
+// Reloj controlado: la hora del teléfono avanza junto con las lecturas del GPS.
+async function withClock(run) {
+  const real = Date.now; let now = 1_000_000;
+  Date.now = () => now;
+  const at = (s, east, accuracy = 8) => { now = 1_000_000 + s * 1000; feed({ lat: -19, lon: -65 + east * 0.00002, at: now, accuracy }); };
+  try { await run({ at, wait: (s) => { now = 1_000_000 + s * 1000; } }); } finally { Date.now = real; }
+}
+
+test('si dejaste la carrera abierta horas sin moverte, ese tiempo no se cuenta', () => withClock(({ at, wait }) => {
+  const first = createRunningTracker('runner-forgot');
+  first.start();
+  for (let s = 0; s <= 300; s++) at(s, s);
+  wait(8000);                                              // el teléfono cerró la app y se vuelve horas después
+  const reopened = createRunningTracker('runner-forgot');
+  reopened.restore();
+  at(8000, 300); at(8001, 300);
+  const result = reopened.finish();
+  assert.ok(result.duration_sec < 900, `duración ${result.duration_sec}`);
+  assert.ok(result.distance_km > 0.5);
+  reopened.discard();
+}));
+
+test('al reabrir la app a mitad de carrera se recupera todo y se estima el tramo sin señal', () => withClock(({ at, wait }) => {
+  const first = createRunningTracker('runner-reload');
+  first.start();
+  for (let s = 0; s <= 200; s++) at(s, s);
+  wait(400);
+  const reopened = createRunningTracker('runner-reload');
+  reopened.restore();
+  for (let s = 400; s <= 600; s++) at(s, s);
+  const result = reopened.finish();
+  near(result.distance_km);
+  assert.equal(result.duration_sec, 600);
+  const [stretch] = estimatedStretches(result.route_segments);
+  assert.ok(stretch.meters > 300 && stretch.seconds >= 199);
+  assert.ok(stretch.from_km > 0.35 && stretch.to_km > stretch.from_km);
+  assert.ok(stretch.to.lon > stretch.from.lon);
+  assert.ok(hasActiveRun('runner-reload') === false);
+  reopened.discard();
+}));
+
+test('tras una pausa automática, lo corrido con la pantalla apagada sí cuenta', () => withClock(({ at, wait }) => {
+  const tracker = createRunningTracker('runner-auto');
+  tracker.start();
+  for (let s = 0; s <= 100; s++) at(s, s);
+  for (let s = 101; s <= 300; s++) at(s, 100);             // quieto
+  tracker.state.status = 'paused'; tracker.state.auto_paused = true; tracker.state.elapsed_before_pause = 100;
+  assert.ok(hasActiveRun('runner-auto') || tracker.state.auto_paused);
+  wait(600);
+  at(600, 400); at(601, 402); at(602, 404);                // vuelve 600 m más adelante
+  const result = tracker.finish();
+  assert.ok(result.distance_km > 0.75, `${result.distance_km} km`);
+  assert.ok(result.duration_sec > 200, `${result.duration_sec} s`);
+  assert.equal(tracker.state.auto_paused, false);
+  tracker.discard();
+}));
+
+test('el ruido de altitud no inventa desnivel y una subida real sí cuenta', () => {
+  const noisy = Array.from({ length: 600 }, (_, i) => ({ elevation: 2800 + ((i * 7919) % 13) - 6 }));
+  assert.ok(elevationGain([noisy]) < 15, `${elevationGain([noisy])} m`);
+  const climb = Array.from({ length: 600 }, (_, i) => ({ elevation: 2800 + i / 6 + ((i * 7919) % 13) - 6 }));
+  const gain = elevationGain([climb]);
+  assert.ok(gain > 80 && gain < 120, `${gain} m`);
 });

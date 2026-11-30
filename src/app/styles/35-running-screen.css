@@ -223,3 +223,5 @@ body.run-takeover .run-module>.training-back-button{display:none}
 .run-swipe__panel--stats .run-note{margin:10px 0 0;text-align:left}
 .run-circle-btn--big:not(.run-circle-btn--outline){color:#fff!important}
 .run-circle-btn--big:not(.run-circle-btn--outline) svg,.run-circle-btn--big:not(.run-circle-btn--outline) svg rect{fill:#fff!important;color:#fff!important}
+/* En plena carrera, deslizar hacia abajo no recarga la página. */
+html:has(body.run-takeover),body.run-takeover{overscroll-behavior-y:none}
