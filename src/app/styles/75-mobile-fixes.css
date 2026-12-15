@@ -100,3 +100,9 @@ body.appbody .run-review-form .dd button.dd-btn{min-height:36px;height:36px;padd
 
 body.appbody{--lk-red:var(--danger);--lk-ring:#b0475a}
 
+
+/* Ventanas de carrera (editar, detalle): sin barra horizontal; solo se desliza hacia abajo */
+dialog.run-detail-dialog{overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:thin}
+.run-detail-sheet{grid-template-columns:minmax(0,1fr);max-width:100%;box-sizing:border-box}
+.run-detail-sheet *{min-width:0;max-width:100%}
+.run-detail-sheet :is(.imgs,.act-photos){overflow-x:hidden}
