@@ -65,6 +65,7 @@ body.appbody[data-theme="dark"] .cw-nav [data-next]{border-color:#fff!important}
 .share-switch+span i{position:absolute;left:.3em;top:.3em;display:block;width:1.4em;height:1.4em;border-radius:50%;background:var(--bg);box-shadow:.15em .15em .3em color-mix(in srgb,#000 20%,transparent),-.1em -.1em .25em color-mix(in srgb,#fff 70%,transparent);transition:all .45s cubic-bezier(.34,1.56,.64,1)}
 .share-switch:checked+span{box-shadow:inset .2em .2em .4em color-mix(in srgb,#000 20%,transparent),inset -.2em -.2em .4em color-mix(in srgb,#fff 70%,transparent)}
 .share-switch:checked+span i{left:calc(100% - 1.7em);background:var(--c1);box-shadow:0 0 .6em color-mix(in srgb,var(--c1) 60%,transparent)}
+.share-photo{margin:0;display:grid;gap:6px}.share-photo img{width:100%;max-height:220px;object-fit:cover;border-radius:var(--radius-md)}.share-photo figcaption{font-size:12px;color:var(--muted,#777)}
 .share-fields{display:grid;gap:10px}.share-fields[hidden]{display:none}.share-fields label{margin:0}
 
 .act-list{display:grid;gap:12px}

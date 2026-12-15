@@ -13,6 +13,7 @@ export function shareSectionMarkup({ titlePlaceholder = 'Mi actividad' } = {}) {
       <label>Título<input data-share-title maxlength="100" placeholder="${esc(titlePlaceholder)}"></label>
       <label>Descripción<textarea data-share-desc rows="3" maxlength="1000" placeholder="¿Cómo te ha ido? Comparte más detalles sobre tu actividad."></textarea></label>
       <label>Lugar<input data-share-place maxlength="120" placeholder="Ej. Sucre, Chuquisaca"></label>
+      <figure class="share-photo" data-share-preview hidden><img alt="Foto elegida"><figcaption>Se publicará esta foto. Si quieres otra, elígela abajo.</figcaption></figure>
       <label>Subir foto<input type="file" data-share-photos accept="image/jpeg,image/png,image/webp"></label>
       <label>¿Cómo autoevalúas esta actividad?<select data-share-effort><option value="">Elegir</option>${EFFORT.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('')}</select></label>
       <label>¿Quién puede verlo?<select data-share-vis><option value="friends">Mis amigos</option><option value="close">Solo mejores amigos</option></select></label>
@@ -28,9 +29,20 @@ export function bindShareSection(root, { route = [], onPlace } = {}) {
   let guessed = false;
   const host = (sel) => root.querySelector(sel);
   const hide = (sel, on) => { const el = box.querySelector(sel)?.closest('label'); if (el) el.hidden = on; };
-  hide('[data-share-effort]', !!host('[name=rpe]')); hide('[data-share-photos]', !!host('[name=photos],[name=sess_media]')); // la foto se pide una sola vez
+  hide('[data-share-effort]', !!host('[name=rpe]'));
+  // La foto que ya elegiste arriba aparece aquí lista para publicar; si subes otra, esa manda.
+  const hostPhoto = host('[name=photos],[name=sess_media]'), own = box.querySelector('[data-share-photos]'), preview = box.querySelector('[data-share-preview]');
+  let url = '';
+  const showPhoto = () => {
+    if (url) URL.revokeObjectURL(url);
+    const file = [...(hostPhoto?.files || [])].find((f) => f.type.startsWith('image/'));
+    url = file && !own.files?.length ? URL.createObjectURL(file) : '';
+    preview.hidden = !url; if (url) preview.querySelector('img').src = url;
+  };
+  hostPhoto?.addEventListener('change', showPhoto); own.addEventListener('change', showPhoto);
   toggle.onchange = () => {
     fields.hidden = !toggle.checked;
+    if (toggle.checked) showPhoto();
     if (toggle.checked) { // lo que ya escribiste arriba se trae solo (puedes editarlo)
       const t = box.querySelector('[data-share-title]'), d = box.querySelector('[data-share-desc]');
       if (!t.value) t.value = host('[name=activity_name]')?.value.trim() || '';
@@ -54,7 +66,7 @@ export function readShare(root, fallbackTitle) {
     place: box.querySelector('[data-share-place]').value.trim(),
     effort,
     visibility: box.querySelector('[data-share-vis]').value === 'close' ? 'close' : 'friends',
-    files: (own.length ? own : hostFiles).slice(0, 1),
+    files: (own.length ? own : hostFiles).slice(0, 1), custom: own.length > 0,
   };
 }
 
@@ -93,7 +105,7 @@ async function uploadSharePhotos(userId, files) {
 }
 
 /** Comparte con la foto que la actividad ya tiene guardada, sin subir otra copia. */
-export const reusePhoto = (share, paths) => (share && paths?.length ? { ...share, files: [], paths: paths.slice(0, 1) } : share);
+export const reusePhoto = (share, paths) => (share && !share.custom && paths?.length ? { ...share, files: [], paths: paths.slice(0, 1) } : share);
 
 /** Publica la actividad ya guardada. Devuelve { error } sin lanzar nunca: la actividad privada no debe perderse. */
 export async function publishShare(userId, { kind, sourceId, performedOn, stats, route = [], share }) {
