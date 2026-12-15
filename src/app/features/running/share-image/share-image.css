@@ -1,5 +1,5 @@
 /* Editor «Compartir carrera»: ocupa toda la pantalla, con la imagen arriba y los controles abajo. */
-.modal.share-studio { z-index: 120; align-items: stretch; background: var(--surface, #fff); }
+.modal.share-studio { z-index: 1100; align-items: stretch; background: var(--surface, #fff); }
 .share-studio__box { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 560px; height: 100%; height: 100dvh; margin: 0 auto; padding: calc(10px + env(safe-area-inset-top)) 12px calc(10px + env(safe-area-inset-bottom)); color: var(--ink, #10100e); }
 .share-studio__head { display: flex; align-items: center; gap: 12px; }
 .share-studio__head b { font-family: var(--font-title); font-weight: 400; font-size: 20px; text-transform: uppercase; letter-spacing: .02em; }

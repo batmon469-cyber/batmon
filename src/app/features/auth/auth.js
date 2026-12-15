@@ -4,7 +4,7 @@ import { signOut, updateUser } from '../../core/session/data.js';
 import { updateMyAccount, usernameAvailable } from '../../core/profile/data.js';
 import { logInWithEmail, logInWithGoogle, logInWithUsername, setSession, signUpWithUsername } from './data.js';
 
-const userPattern = '^[a-zA-Z0-9_.-]{3,24}$';
+const userPattern = '^[a-zA-Z0-9_.\\-]{3,24}$';
 
 function themeName() {
   // Al entrar sin sesión todavía no conocemos la preferencia guardada del usuario.

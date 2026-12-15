@@ -150,6 +150,7 @@ function bindShareButton(box, ctx) {
     const paint = () => { note.textContent = form.elements.visibility.value === 'close' ? (closeRows.length ? `Solo lo verán tus ${closeRows.length} mejores amigos. Elígelos en Editar perfil.` : 'Aún no tienes mejores amigos: elígelos en Editar perfil.') : 'Lo verán todos tus amigos aceptados.'; };
     form.querySelectorAll('[name=visibility]').forEach(r => r.onchange = paint); paint();
     const close = () => modal.remove();
+    form.elements.media.addEventListener('change', () => { form.querySelector('.msg').textContent = ''; });
     form.onsubmit = async event => {
       event.preventDefault(); const file = form.elements.media.files[0], msg = form.querySelector('.msg'), button = form.querySelector('button[type="submit"]');
       if (!file) { msg.textContent = 'Elige una foto.'; return; }
