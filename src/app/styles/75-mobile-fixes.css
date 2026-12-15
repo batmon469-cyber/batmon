@@ -106,3 +106,6 @@ dialog.run-detail-dialog{overflow-x:hidden;overflow-y:auto;overscroll-behavior:c
 .run-detail-sheet{grid-template-columns:minmax(0,1fr);max-width:100%;box-sizing:border-box}
 .run-detail-sheet *{min-width:0;max-width:100%}
 .run-detail-sheet :is(.imgs,.act-photos){overflow-x:hidden}
+
+/* Ninguna hoja o ventana se desliza de lado: solo hacia abajo */
+:is(.sheet,.share-sheet,.coach-sheet,.event-detail-sheet,.pf-sheet .sheet){overflow-x:hidden;overscroll-behavior:contain}

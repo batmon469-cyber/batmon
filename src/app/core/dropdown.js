@@ -28,7 +28,7 @@ function enhance(sel) {
   };
   const place = () => {
     const r = btn.getBoundingClientRect(), vh = window.innerHeight, h = Math.min(list.scrollHeight, 280), below = vh - r.bottom - 12, up = below < h && r.top > below;
-    list.style.left = `${r.left}px`; list.style.width = `${r.width}px`; list.style.maxHeight = `${Math.max(120, Math.min(280, (up ? r.top : below) - 8))}px`;
+    list.style.left = `${r.left}px`; list.style.width = `${r.width}px`; list.style.maxHeight = `${Math.max(56, Math.min(280, (up ? r.top - 8 : below) - 4))}px`; // nunca más alto que el espacio libre: se desliza dentro
     list.style.top = up ? '' : `${r.bottom + 6}px`; list.style.bottom = up ? `${vh - r.top + 6}px` : '';
     list.classList.toggle('up', up);
   };
