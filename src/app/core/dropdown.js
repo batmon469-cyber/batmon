@@ -41,7 +41,7 @@ function enhance(sel) {
   const api = {
     wrap, list,
     open() {
-      if (sel.disabled) return; closeOpen(); build(); document.body.appendChild(list); place();
+      if (sel.disabled) return; closeOpen(); build(); (sel.closest('dialog[open]') || document.body).appendChild(list); place();
       requestAnimationFrame(() => list.classList.add('open')); wrap.classList.add('is-open'); btn.setAttribute('aria-expanded', 'true');
       openDd = api; setCursor(sel.selectedIndex); list.querySelector('.sel')?.scrollIntoView({ block: 'nearest' });
     },

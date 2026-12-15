@@ -23,7 +23,7 @@ export function openShareImage(run, userId, { host } = {}) {
     format: FORMATS[saved.format] ? saved.format : 'historia',
     layout: LAYOUTS[saved.layout] ? saved.layout : 'columna',
     color: saved.color || '#ffffff', routeColor: saved.routeColor || '#ff5a1f',
-    labels: saved.labels !== false, shadow: saved.shadow !== false,
+    labels: saved.labels !== false, shadow: saved.shadow !== false, group: saved.group === true,
     photo: { img: null, zoom: 1, dx: 0, dy: 0 },
     elements: buildElements(run),
   };
@@ -36,7 +36,7 @@ export function openShareImage(run, userId, { host } = {}) {
         <div class="share-studio__empty"><button type="button" class="btn" data-pick="camera">Tomar foto</button><button type="button" class="btn ghost" data-pick="gallery">Elegir foto</button></div>
       </div>
     </div>
-    <p class="share-studio__hint">Arrastra cada dato para moverlo. Con dos dedos cambias su tamaño.</p>
+    <p class="share-studio__hint">Arrastra cada dato para moverlo, o todos juntos con «Mover todo junto». Con dos dedos cambias su tamaño.</p>
     <nav class="share-studio__tabs">${Object.entries(TABS).map(([id, name]) => `<button type="button" data-tab="${id}">${name}</button>`).join('')}</nav>
     <div class="share-studio__panel"></div>
     <footer class="share-studio__actions"><button type="button" class="btn ghost" data-download>Descargar foto</button><button type="button" class="btn" data-send>Compartir</button></footer>
@@ -51,7 +51,7 @@ export function openShareImage(run, userId, { host } = {}) {
   const byId = (id) => state.elements.find((el) => el.id === id);
   const draw = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; render(ctx, state, { selected, guide }); }); };
   const save = () => localStorage.setItem(styleKey(userId), JSON.stringify({
-    format: state.format, layout: state.layout, color: state.color, routeColor: state.routeColor, labels: state.labels, shadow: state.shadow,
+    format: state.format, layout: state.layout, color: state.color, routeColor: state.routeColor, labels: state.labels, shadow: state.shadow, group: state.group,
     on: Object.fromEntries(state.elements.map((el) => [el.id, el.on])),
   }));
   // reacomoda según el diseño, salvo que la persona ya haya movido cosas a mano
@@ -97,10 +97,11 @@ export function openShareImage(run, userId, { host } = {}) {
     } else if (tab === 'datos') {
       panel.innerHTML = `<div class="share-row">${state.elements.map((item) => chip(`data-toggle="${item.id}"`, item.name, item.on)).join('')}</div>
         ${byId('text').on ? `<input class="share-text" data-text maxlength="40" placeholder="Escribe tu frase" value="${esc(byId('text').value)}">` : ''}
-        <div class="share-row">${chip('data-labels', 'Títulos de los datos', state.labels)}</div>`;
+        <div class="share-row">${chip('data-labels', 'Títulos de los datos', state.labels)}${chip('data-group', 'Mover todo junto', state.group)}</div>`;
     } else if (tab === 'orden') {
       panel.innerHTML = `<div class="share-row">${Object.entries(LAYOUTS).map(([id, name]) => chip(`data-layout="${id}"`, name, !custom && state.layout === id)).join('')}</div>
         <div class="share-row">${Object.entries(FORMATS).map(([id, [name]]) => chip(`data-format="${id}"`, name, state.format === id)).join('')}</div>
+        <div class="share-row">${chip('data-group', 'Mover todo junto', state.group)}</div>
         ${el ? sizeSlider(`Tamaño de «${esc(el.name)}»`, el.scale, 0.35, 2.4) : '<p class="muted">Toca un dato en la imagen para cambiar su tamaño.</p>'}`;
     } else {
       const route = byId('route');
@@ -127,6 +128,7 @@ export function openShareImage(run, userId, { host } = {}) {
     else if (d.toggle) { const item = byId(d.toggle); item.on = !item.on; if (selected === item.id && !item.on) selected = null; arrange(); save(); }
     else if (d.labels !== undefined) { state.labels = !state.labels; arrange(); save(); }
     else if (d.shadow !== undefined) { state.shadow = !state.shadow; save(); draw(); }
+    else if (d.group !== undefined) { state.group = !state.group; save(); }
     else if (d.layout) { state.layout = d.layout; selected = null; arrange(true); save(); }
     else if (d.format) { state.format = d.format; state.photo.dx = state.photo.dy = 0; resize(); arrange(true); save(); }
     else if (d.one) paint('one', d.one);
@@ -142,7 +144,7 @@ export function openShareImage(run, userId, { host } = {}) {
     const input = event.target;
     if (input.matches('[data-size]')) {
       if (tab === 'foto') state.photo.zoom = Number(input.value);
-      else { byId(selected).scale = Number(input.value); custom = true; }
+      else { const item = byId(selected); item.scale = Number(input.value); keepInside(item); custom = true; }
     } else if (input.matches('[data-text]')) { byId('text').value = input.value; arrange(); return; }
     else if (input.matches('[data-one-custom]')) { paint('one', input.value); return; }
     else if (input.matches('[data-all-custom]')) { paint('all', input.value); return; }
@@ -157,6 +159,12 @@ export function openShareImage(run, userId, { host } = {}) {
     const box = canvas.getBoundingClientRect(), { W, H } = size();
     return { x: ((event.clientX - box.left) / box.width) * W, y: ((event.clientY - box.top) / box.height) * H };
   };
+  // un dato nunca queda cortado por el borde de la imagen
+  const keepInside = (el) => {
+    const { w, h } = measure(ctx, state, el), { W, H } = size(), m = W * 0.02;
+    const fit = (v, len, total) => (len + m * 2 >= total ? 0.5 : Math.max((len / 2 + m) / total, Math.min(1 - (len / 2 + m) / total, v)));
+    el.x = fit(el.x, w, W); el.y = fit(el.y, h, H);
+  };
   const gap = () => { const [a, b] = [...pointers.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; };
   canvas.addEventListener('pointerdown', (event) => {
     canvas.setPointerCapture(event.pointerId);
@@ -169,7 +177,10 @@ export function openShareImage(run, userId, { host } = {}) {
     }
     const at = pointers.get(event.pointerId), el = hitElement(ctx, state, at.x, at.y);
     selected = el?.id || null;
-    drag = el ? { el, dx: el.x * size().W - at.x, dy: el.y * size().H - at.y } : { photo: true, x: at.x, y: at.y };
+    const shown = state.elements.filter((item) => item.on && (item.kind !== 'line' || item.value));
+    drag = !el ? { photo: true, x: at.x, y: at.y }
+      : state.group ? { el, group: shown.map((item) => ({ item, x: item.x, y: item.y })), x: at.x, y: at.y }
+        : { el, dx: el.x * size().W - at.x, dy: el.y * size().H - at.y };
     draw(); showPanel();
   });
   canvas.addEventListener('pointermove', (event) => {
@@ -178,17 +189,22 @@ export function openShareImage(run, userId, { host } = {}) {
     pointers.set(event.pointerId, at);
     if (pinch && pointers.size === 2) {
       const factor = gap() / pinch.gap;
-      if (pinch.el) { pinch.el.scale = Math.max(0.35, Math.min(2.4, pinch.from * factor)); custom = true; }
+      if (pinch.el) { pinch.el.scale = Math.max(0.35, Math.min(2.4, pinch.from * factor)); keepInside(pinch.el); custom = true; }
       else state.photo.zoom = Math.max(1, Math.min(3, pinch.from * factor));
+    } else if (drag?.group) {
+      // todos los datos se mueven juntos y el conjunto no se sale de la imagen
+      const m = W * 0.02, rects = drag.group.map(({ item, x, y }) => { const s = measure(ctx, state, item); return { l: x * W - s.w / 2, r: x * W + s.w / 2, t: y * H - s.h / 2, b: y * H + s.h / 2 }; });
+      const dx = Math.max(m - Math.min(...rects.map((r) => r.l)), Math.min(W - m - Math.max(...rects.map((r) => r.r)), at.x - drag.x));
+      const dy = Math.max(m - Math.min(...rects.map((r) => r.t)), Math.min(H - m - Math.max(...rects.map((r) => r.b)), at.y - drag.y));
+      drag.group.forEach(({ item, x, y }) => { item.x = x + dx / W; item.y = y + dy / H; });
+      custom = true;
     } else if (drag?.el) {
-      const half = measure(ctx, state, drag.el);
       let x = at.x + drag.dx;
       const y = at.y + drag.dy;
       guide = Math.abs(x - W / 2) < 22;          // imán al centro
       if (guide) x = W / 2;
-      // siempre queda al menos media pieza dentro de la imagen
-      drag.el.x = Math.max(0, Math.min(1, x / W));
-      drag.el.y = Math.max(half.h / 4 / H, Math.min(1 - half.h / 4 / H, y / H));
+      drag.el.x = x / W; drag.el.y = y / H;
+      keepInside(drag.el);
       custom = true;
     } else if (drag?.photo) {
       state.photo.dx += at.x - drag.x; state.photo.dy += at.y - drag.y;
@@ -205,6 +221,8 @@ export function openShareImage(run, userId, { host } = {}) {
   canvas.addEventListener('pointercancel', release);
 
   /* ---------- Descargar / compartir ---------- */
+  const toGallery = matchMedia('(pointer: coarse)').matches && !!navigator.canShare && navigator.canShare({ files: [new File([''], 'a.jpg', { type: 'image/jpeg' })] });
+  if (toGallery) $('[data-download]', modal).textContent = 'Guardar en galería';
   async function output(share) {
     const buttons = modal.querySelectorAll('[data-download],[data-send]');
     buttons.forEach((b) => { b.disabled = true; });
@@ -213,14 +231,15 @@ export function openShareImage(run, userId, { host } = {}) {
       const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.94));
       if (!blob) throw new Error('sin imagen');
       const file = new File([blob], `batmon-crowd-${run.date || 'carrera'}.jpg`, { type: 'image/jpeg' });
-      if (share && navigator.canShare?.({ files: [file] })) {
+      // En el teléfono la hoja de compartir trae «Guardar imagen» / Fotos / Galería; una descarga normal iría a Archivos.
+      if ((share || toGallery) && navigator.canShare?.({ files: [file] })) {
         await navigator.share({ files: [file] });
       } else {
         const link = document.createElement('a');
         link.href = URL.createObjectURL(file); link.download = file.name;
         document.body.append(link); link.click(); link.remove();
         setTimeout(() => URL.revokeObjectURL(link.href), 4000);
-        notify(share ? 'Este navegador no comparte imágenes: se descargó para que la subas a Instagram.' : 'Imagen descargada.', 'success');
+        notify(share ? 'Este navegador no comparte imágenes: se descargó para que la subas donde quieras.' : 'Imagen descargada.', 'success');
       }
     } catch (error) {
       if (error.name !== 'AbortError') notify('No se pudo crear la imagen. Inténtalo de nuevo.', 'error');

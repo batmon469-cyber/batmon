@@ -49,6 +49,8 @@ npm run check     # pruebas (arquitectura, memoria de lecturas, cobros, membres�
 - `bat-work/` es el taller del murciélago 3D.
 
 - Página de error: `public/404.html` (animación del hámster; Render la usa para direcciones que no existen).
+- Ícono: el murciélago del club (`public/icons/`, `public/manifest.webmanifest`) como favicon, ícono de la pantalla de inicio y de la app instalada.
+- Los desplegables propios (`core/dropdown.js`) cuelgan del `<dialog>` abierto si lo hay: un `<dialog>` con `showModal` tapa todo lo que cuelga del body.
 
 ## Roles
 
@@ -73,7 +75,7 @@ Pestañas: **Inicio, Club, Entrenamiento, Perfil**. Rutas: `#inicio #club #train
 | Club · Retos | Filtros, unirse o salir, tabla de posiciones, premio en logros e insignia | `club/` |
 | Club · Miembros | Directorio, solicitudes de amistad, perfiles | `club/` |
 | Entrenamiento | Tarjetas de las disciplinas activas para la persona | `training/hub.js` |
-| Running | GPS en vivo, pausa automática, guardado sin conexión, tramos sin señal estimados (línea punteada), rutas, historial, progreso, plan guiado, editar y publicar; una foto por carrera con un lápiz para ponerle los datos y descargarla (`run-photo.js`) | `running/` |
+| Running | GPS en vivo, pausa automática, guardado sin conexión, tramos sin señal estimados (línea punteada), rutas, historial, progreso, plan guiado, editar y publicar; una foto por carrera con un lápiz para ponerle los datos (se mueven por separado o «todo junto», sin salirse de la imagen) y guardarla: en el teléfono va a la galería por la hoja de compartir, en la PC se descarga (`run-photo.js`, `share-image/`) | `running/` |
 | Ciclismo y Natación | Solo registro manual e historial | `running/ui.js` |
 | Pliometría | Entrenar (sesión con series, descanso y notas), Mi plan (rutinas semanales), Progreso (récords, historial, pruebas CMJ/SJ/Drop Jump), plan guiado de 8 semanas, ejercicios propios | `plyo/`, `core/coach.js`, `ui/coach.js` |
 | Gimnasio (módulo `training`) | Mi plan por día, sesión con series y descanso, historial | `training/` |

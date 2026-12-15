@@ -9,7 +9,7 @@ body.appbody[data-theme="dark"] .dd.is-open .dd-btn,body.appbody[data-theme="dar
 .dd-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dd-chev{flex:0 0 auto;transition:transform .35s cubic-bezier(.22,1,.36,1.15)}
 .dd.is-open .dd-chev{transform:rotate(180deg)}
-.dd-list{position:fixed;z-index:400;margin:0;padding:6px;list-style:none;overflow-y:auto;overscroll-behavior:contain;border-radius:var(--radius-lg);border:1px solid color-mix(in srgb,var(--ink) 10%,transparent);background:var(--card-surface,#e0e0e0);color:var(--ink,#10100e);box-shadow:10px 10px 24px rgba(0,0,0,.22),-6px -6px 16px rgba(255,255,255,.35);opacity:0;transform:translateY(-8px) scale(.96);transform-origin:top center;pointer-events:none;transition:opacity .18s ease,transform .28s cubic-bezier(.22,1,.36,1.15)}
+.dd-list{position:fixed;z-index:400;margin:0;padding:6px;list-style:none;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;border-radius:var(--radius-lg);border:1px solid color-mix(in srgb,var(--ink) 10%,transparent);background:var(--card-surface,#e0e0e0);color:var(--ink,#10100e);box-shadow:10px 10px 24px rgba(0,0,0,.22),-6px -6px 16px rgba(255,255,255,.35);opacity:0;transform:translateY(-8px) scale(.96);transform-origin:top center;pointer-events:none;transition:opacity .18s ease,transform .28s cubic-bezier(.22,1,.36,1.15)}
 .dd-list.up{transform-origin:bottom center;transform:translateY(8px) scale(.96)}
 .dd-list.open{opacity:1;transform:none;pointer-events:auto}
 body.appbody[data-theme="dark"] .dd-list{box-shadow:8px 8px 20px rgba(0,0,0,.6),-5px -5px 14px rgba(255,255,255,.05)}
